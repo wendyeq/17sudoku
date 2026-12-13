@@ -25,7 +25,7 @@ import {
 import { MemoryStorageAdapter } from '../src/web/storage/adapter.ts';
 
 const PACKS_DIR = resolve(process.cwd(), 'public/packs');
-const MANIFEST_JSON = readFileSync(resolve(PACKS_DIR, 'manifest.json'), 'utf8');
+const MANIFEST_JSON = readFileSync(resolve(PACKS_DIR, 'pack-index.json'), 'utf8');
 const MANIFEST = decodeManifest(MANIFEST_JSON);
 
 function readPackEntries(tier: DifficultyTier) {

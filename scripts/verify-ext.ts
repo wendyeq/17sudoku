@@ -178,12 +178,15 @@ function main(): void {
     if (extname(file) === '.html') {
       verifyHtmlCsp(file, distDir);
     }
+    if (baseName === 'manifest.json') {
+      assert(rel === 'manifest.json', `Chrome Web Store forbids nested manifest.json: ${rel}`);
+    }
   }
 
   // 5. Validate 4 tier packs & SHA-256 integrity
   const packsDir = resolve(distDir, 'packs');
-  const packManifestPath = resolve(packsDir, 'manifest.json');
-  assert(existsSync(packManifestPath), 'dist-ext/packs/manifest.json is missing');
+  const packManifestPath = resolve(packsDir, 'pack-index.json');
+  assert(existsSync(packManifestPath), 'dist-ext/packs/pack-index.json is missing');
   const packManifest = decodeManifest(readFileSync(packManifestPath, 'utf8'));
   let totalPuzzles = 0;
 

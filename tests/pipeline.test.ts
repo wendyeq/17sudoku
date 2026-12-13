@@ -160,7 +160,7 @@ describe('pipeline helpers, WorkerPool & end-to-end sample', () => {
       expect(existsSync(join(artifactsDir, 'master_rated.jsonl'))).toBe(true);
       expect(existsSync(join(artifactsDir, 'distribution_report.md'))).toBe(true);
 
-      const manifest = decodeManifest(readFileSync(join(packsDir, 'manifest.json'), 'utf8'));
+      const manifest = decodeManifest(readFileSync(join(packsDir, 'pack-index.json'), 'utf8'));
       expect(manifest.seed).toBe(DEFAULT_SEED);
       expect(manifest.totalPuzzles).toBe(result.stage4.totalExported);
 
@@ -236,7 +236,7 @@ describe('pipeline helpers, WorkerPool & end-to-end sample', () => {
       ).rejects.toThrow(/Stage 4 verification failed/);
 
       expect(readFileSync(sentinelPath, 'utf8')).toBe('sentinel-content\n');
-      expect(existsSync(join(packsDir, 'manifest.json'))).toBe(false);
+      expect(existsSync(join(packsDir, 'pack-index.json'))).toBe(false);
       // No leaked staging temp directory left behind
       expect(readdirSync(tmp).filter((name) => name.startsWith('.packs-staging-'))).toEqual([]);
     } finally {

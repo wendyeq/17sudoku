@@ -139,9 +139,9 @@ export async function runStage4(
       totalPuzzles,
       tiers: tierManifests,
     };
-    const manifestPath = join(stagingDir, 'manifest.json');
+    const manifestPath = join(stagingDir, 'pack-index.json');
     writeFileSync(manifestPath, encodeManifest(manifest), 'utf8');
-    writtenFiles.push('manifest.json');
+    writtenFiles.push('pack-index.json');
 
     // 2. Full decode round-trip verification from stagingDir on disk (including sha256)
     const decodedManifest = decodeManifest(readFileSync(manifestPath, 'utf8'));

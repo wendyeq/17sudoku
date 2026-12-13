@@ -19,7 +19,7 @@ export function setPackUrlResolver(resolver: PackUrlResolver | null): void {
 }
 
 /**
- * Resolves a pack filename (e.g. "manifest.json", "easy.txt") to a fetchable URL.
+ * Resolves a pack filename (e.g. "pack-index.json", "easy.txt") to a fetchable URL.
  * Web default uses import.meta.env.BASE_URL.
  */
 export function resolvePackUrl(file: string): string {
@@ -79,7 +79,7 @@ export async function loadManifest(options: PackLoaderOptions = {}): Promise<Pac
 
   const cache = options.cache ?? getWebStorage().packCache;
   const fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
-  const url = (options.resolveUrl ?? resolvePackUrl)('manifest.json');
+  const url = (options.resolveUrl ?? resolvePackUrl)('pack-index.json');
 
   try {
     const response = await fetchFn(url);
