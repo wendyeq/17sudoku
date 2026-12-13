@@ -1,0 +1,46 @@
+/*
+ * Web-only viewport & safe-area adaptation (not imported by the Chrome extension).
+ */
+html {
+  scroll-padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+/* Prevent .page's min-height: 100dvh from adding vertical overflow when #root pads safe areas */
+#root > * {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+/*
+ * iOS 26 Home Screen Web Apps ("Open as Web App" / standalone mode) overlay a
+ * progressive scroll-edge blur below the status bar safe area. Reserve extra top
+ * clearance so the header stays crisp below the frosted edge band.
+ */
+@media (display-mode: standalone) {
+  html {
+    scroll-padding-top: calc(34px + env(safe-area-inset-top, 0px));
+  }
+
+  #root {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+  }
+}
+
+:root[data-standalone='true'] {
+  scroll-padding-top: calc(34px + env(safe-area-inset-top, 0px));
+}
+
+:root[data-standalone='true'] #root {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+}
