@@ -147,9 +147,12 @@ function applyThemeToDocument(theme: ThemeMode): void {
 
 export interface AppProps {
   readonly compactHeader?: boolean;
+  readonly appVersion?: string;
 }
 
-export function App({ compactHeader = false }: AppProps) {
+const DEFAULT_APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
+
+export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }: AppProps) {
   const storage = getWebStorage().stateStorage;
   const todayDateKey = getLocalDateKey();
 
@@ -982,6 +985,7 @@ export function App({ compactHeader = false }: AppProps) {
         settings={settings}
         resolvedTheme={resolvedTheme}
         manifest={manifest}
+        appVersion={appVersion}
         canRestart={game !== null}
         onClose={() => setOpenDialog((cur) => (cur === 'settings' ? null : cur))}
         onChangeTheme={handleChangeTheme}

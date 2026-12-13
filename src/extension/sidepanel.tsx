@@ -20,7 +20,7 @@ if (!container) {
 createRoot(container).render(
   <StrictMode>
     <ErrorBoundary>
-      <App compactHeader />
+      <App compactHeader appVersion={chrome.runtime.getManifest().version} />
     </ErrorBoundary>
   </StrictMode>,
 );

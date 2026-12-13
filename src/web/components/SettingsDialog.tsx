@@ -20,6 +20,7 @@ export interface SettingsDialogProps {
   readonly settings: GameSettings;
   readonly resolvedTheme: ResolvedTheme;
   readonly manifest: PackManifest | null;
+  readonly appVersion: string;
   readonly canRestart: boolean;
   readonly onClose: () => void;
   readonly onChangeTheme: (theme: ThemeMode) => void;
@@ -49,6 +50,7 @@ export function SettingsDialog({
   settings,
   resolvedTheme,
   manifest,
+  appVersion,
   canRestart,
   onClose,
   onChangeTheme,
@@ -262,6 +264,13 @@ export function SettingsDialog({
           </p>
         ) : null}
       </div>
+
+      {appVersion ? (
+        <footer className={styles.versionFooter} aria-label="版本信息">
+          <span>17 Sudoku · 纯逻辑数独</span>
+          <span className={styles.versionValue}>v{appVersion}</span>
+        </footer>
+      ) : null}
     </ModalDialog>
   );
 }
