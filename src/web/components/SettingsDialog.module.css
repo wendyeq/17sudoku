@@ -20,7 +20,7 @@
 }
 
 .segmented2,
-.segmented3 {
+.segmented4 {
   display: grid;
   gap: 4px;
   padding: 3px;
@@ -33,8 +33,8 @@
   grid-template-columns: repeat(2, 1fr);
 }
 
-.segmented3 {
-  grid-template-columns: repeat(3, 1fr);
+.segmented4 {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .segBtn {

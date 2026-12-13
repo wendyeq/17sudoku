@@ -11,6 +11,7 @@ import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
+  isThemeMode,
   normalizePlayerStats,
   type ErrorCheckMode,
   type GameSettings,
@@ -270,10 +271,7 @@ export async function loadSettings(storage: StorageAdapter): Promise<GameSetting
   const raw = await storage.get<Partial<GameSettings>>(KEY_SETTINGS);
   if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
   return {
-    theme:
-      raw.theme === 'dark' || raw.theme === 'eyecare' || raw.theme === 'light'
-        ? raw.theme
-        : DEFAULT_SETTINGS.theme,
+    theme: isThemeMode(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme,
     inputMode: raw.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
     errorMode: raw.errorMode === 'solution' ? 'solution' : 'conflict',
   };

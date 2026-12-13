@@ -22,6 +22,7 @@ import {
   redo,
   requestPlacementHint,
   requestStepHint,
+  resolveTheme,
   restartGame,
   setErrorMode,
   setInputMode,
@@ -36,6 +37,7 @@ import {
   type GameState,
   type InputMode,
   type PlayerStats,
+  type ResolvedTheme,
   type ThemeMode,
 } from './state/game-store.ts';
 import {
@@ -73,8 +75,13 @@ import { StatsDialog } from './components/StatsDialog.tsx';
 import { WinDialog } from './components/WinDialog.tsx';
 import styles from './App.module.css';
 
-const THEME_CYCLE: readonly ThemeMode[] = ['light', 'dark', 'eyecare'];
+const THEME_CYCLE: readonly ResolvedTheme[] = ['eyecare', 'dark', 'light'];
 const TIMER_SAVE_INTERVAL_SEC = 8;
+
+function readSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
 
 type OpenDialog = null | 'stats' | 'settings' | 'win';
 
@@ -105,10 +112,18 @@ function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolea
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
-  document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  if (theme === 'auto') {
+    root.removeAttribute('data-theme');
+  } else {
+    root.dataset.theme = theme;
+  }
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'dark' ? 'dark' : 'light');
+    meta.setAttribute(
+      'content',
+      theme === 'auto' ? 'light dark' : theme === 'dark' ? 'dark' : 'light',
+    );
   }
 }
 
@@ -122,6 +137,7 @@ export function App({ compactHeader = false }: AppProps) {
 
   const [manifest, setManifest] = useState<PackManifest | null>(null);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
   const [stats, setStats] = useState<PlayerStats>(createEmptyPlayerStats);
   const [playedProgress, setPlayedProgress] = useState<PlayedProgress>(createEmptyPlayedProgress);
   const [game, setGame] = useState<GameState | null>(null);
@@ -328,6 +344,16 @@ export function App({ compactHeader = false }: AppProps) {
       setPlayedProgress(merged);
     });
   }, [storage]);
+
+  // Track live system color-scheme changes while preserving explicit overrides
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
 
   // Apply theme changes and persist settings
   useEffect(() => {
@@ -546,11 +572,12 @@ export function App({ compactHeader = false }: AppProps) {
 
   const handleCycleTheme = useCallback(() => {
     setSettings((prev) => {
-      const idx = THEME_CYCLE.indexOf(prev.theme);
+      const current = resolveTheme(prev.theme, systemPrefersDark);
+      const idx = THEME_CYCLE.indexOf(current);
       const nextTheme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]!;
       return { ...prev, theme: nextTheme };
     });
-  }, []);
+  }, [systemPrefersDark]);
 
   const handleChangeErrorMode = useCallback((errorMode: ErrorCheckMode) => {
     setSettings((prev) => ({ ...prev, errorMode }));
@@ -665,6 +692,7 @@ export function App({ compactHeader = false }: AppProps) {
   const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
   const isDaily = game?.source.kind === 'daily';
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
+  const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
 
   return (
     <div className={styles.page}>
@@ -676,6 +704,7 @@ export function App({ compactHeader = false }: AppProps) {
           dailyDateKey={todayDateKey}
           dailyCompleted={dailyCompleted}
           theme={settings.theme}
+          resolvedTheme={resolvedTheme}
           loading={loading}
           compactHeader={compactHeader}
           onSelectTier={handleSelectTier}
@@ -775,6 +804,7 @@ export function App({ compactHeader = false }: AppProps) {
       <SettingsDialog
         open={openDialog === 'settings'}
         settings={settings}
+        resolvedTheme={resolvedTheme}
         manifest={manifest}
         canRestart={game !== null}
         onClose={() => setOpenDialog((cur) => (cur === 'settings' ? null : cur))}

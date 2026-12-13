@@ -27,8 +27,20 @@ import { getLocalDateKey, getPreviousDateKey, isValidDateKey } from '../packs/da
 
 export type InputMode = 'cell-first' | 'digit-first';
 export type ErrorCheckMode = 'conflict' | 'solution';
-export type ThemeMode = 'light' | 'dark' | 'eyecare';
+export type ResolvedTheme = 'eyecare' | 'dark' | 'light';
+export type ThemeMode = 'auto' | ResolvedTheme;
 export type GameStatus = 'playing' | 'won';
+
+export function isThemeMode(value: unknown): value is ThemeMode {
+  return value === 'auto' || value === 'eyecare' || value === 'dark' || value === 'light';
+}
+
+export function resolveTheme(theme: ThemeMode, systemPrefersDark: boolean): ResolvedTheme {
+  if (theme === 'auto') {
+    return systemPrefersDark ? 'dark' : 'eyecare';
+  }
+  return theme;
+}
 
 export type PuzzleSource =
   | {
@@ -67,7 +79,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  theme: 'light',
+  theme: 'auto',
   inputMode: 'cell-first',
   errorMode: 'conflict',
 };

@@ -5,6 +5,7 @@ import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
   createEmptyPlayerStats,
+  isThemeMode,
   normalizePlayerStats,
   type GameSettings,
   type PlayedIndexMap,
@@ -61,10 +62,7 @@ function normalizeSettings(raw: unknown): GameSettings | null {
   if (!hasAnyValidField) return null;
 
   return {
-    theme:
-      obj.theme === 'dark' || obj.theme === 'eyecare' || obj.theme === 'light'
-        ? obj.theme
-        : DEFAULT_SETTINGS.theme,
+    theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
     inputMode: obj.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
     errorMode: obj.errorMode === 'solution' ? 'solution' : 'conflict',
   };

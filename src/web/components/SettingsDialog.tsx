@@ -4,6 +4,7 @@ import type {
   ErrorCheckMode,
   GameSettings,
   InputMode,
+  ResolvedTheme,
   ThemeMode,
 } from '../state/game-store.ts';
 import { ModalDialog } from './ModalDialog.tsx';
@@ -17,6 +18,7 @@ export interface ImportFeedback {
 export interface SettingsDialogProps {
   readonly open: boolean;
   readonly settings: GameSettings;
+  readonly resolvedTheme: ResolvedTheme;
   readonly manifest: PackManifest | null;
   readonly canRestart: boolean;
   readonly onClose: () => void;
@@ -30,14 +32,22 @@ export interface SettingsDialogProps {
 }
 
 const THEMES: readonly { readonly id: ThemeMode; readonly label: string }[] = [
-  { id: 'light', label: '亮色' },
-  { id: 'dark', label: '暗黑' },
+  { id: 'auto', label: '自动' },
   { id: 'eyecare', label: '护眼' },
+  { id: 'dark', label: '暗黑' },
+  { id: 'light', label: '亮色' },
 ];
+
+const RESOLVED_THEME_LABEL: Record<ResolvedTheme, string> = {
+  eyecare: '护眼',
+  dark: '暗黑',
+  light: '亮色',
+};
 
 export function SettingsDialog({
   open,
   settings,
+  resolvedTheme,
   manifest,
   canRestart,
   onClose,
@@ -81,7 +91,7 @@ export function SettingsDialog({
     <ModalDialog open={open} title="偏好设置" onClose={onClose}>
       <div className={styles.group}>
         <div className={styles.label}>外观主题</div>
-        <div className={styles.segmented3} role="group" aria-label="外观主题">
+        <div className={styles.segmented4} role="group" aria-label="外观主题">
           {THEMES.map((item) => (
             <button
               key={item.id}
@@ -94,6 +104,15 @@ export function SettingsDialog({
             </button>
           ))}
         </div>
+        <p className={styles.desc}>
+          {settings.theme === 'auto'
+            ? `跟随系统外观：浅色默认护眼暖纸，深色自动切换暗黑（当前：${RESOLVED_THEME_LABEL[resolvedTheme]}）。`
+            : settings.theme === 'eyecare'
+              ? '暖纸底色搭配墨绿强调，长时间推理更舒适。'
+              : settings.theme === 'dark'
+                ? '低眩光深蓝灰盘面，适合夜间或深色桌面使用。'
+                : '高对比纯白盘面搭配经典蓝调。'}
+        </p>
       </div>
 
       <div className={styles.group}>

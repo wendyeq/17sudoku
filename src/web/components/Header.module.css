@@ -102,6 +102,31 @@
   color: var(--text-primary);
 }
 
+.themeBtn {
+  gap: 5px;
+  padding: 0 8px;
+}
+
+.themeSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+}
+
+.themeSwatch[data-resolved='eyecare'] {
+  background: linear-gradient(135deg, #f3ebd6 0 48%, #276e57 52% 100%);
+}
+
+.themeSwatch[data-resolved='dark'] {
+  background: linear-gradient(135deg, #171e2b 0 48%, #5ba4ff 52% 100%);
+}
+
+.themeSwatch[data-resolved='light'] {
+  background: linear-gradient(135deg, #ffffff 0 48%, #1d5fd1 52% 100%);
+}
+
 .themePill {
   font-size: 11px;
   font-weight: 600;

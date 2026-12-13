@@ -1,6 +1,6 @@
 /*
- * Design Tokens — Light / Dark / Eye-Care themes
- * Uses native CSS custom properties + color-scheme sync (MV3 CSP compliant, zero inline scripts).
+ * Design Tokens — Auto (Eye-Care / Dark) + Explicit Eye-Care / Dark / Light themes
+ * Uses native CSS light-dark() + color-scheme sync (MV3 CSP compliant, zero inline scripts).
  */
 :root {
   color-scheme: light dark;
@@ -23,11 +23,85 @@
   --radius-lg: 16px;
   --radius-pill: 999px;
 
+  /* Default (auto): Eye-Care warm paper for light scheme, Dark slate for dark scheme */
+  --shadow-sm: 0 1px 2px light-dark(rgba(15, 23, 42, 0.06), rgba(0, 0, 0, 0.35));
+  --shadow-md: 0 8px 24px light-dark(rgba(15, 23, 42, 0.12), rgba(0, 0, 0, 0.45));
+  --shadow-dialog: 0 20px 50px light-dark(rgba(15, 23, 42, 0.24), rgba(0, 0, 0, 0.65));
+
+  --bg-page: light-dark(#ede8d9, #0f141d);
+  --bg-surface: light-dark(#f7f3e7, #171e2b);
+  --bg-surface-muted: light-dark(#e5dfcc, #212a3b);
+  --bg-surface-hover: light-dark(#dad3bc, #2a354a);
+  --bg-elevated: light-dark(#faf7ee, #1c2434);
+
+  --text-primary: light-dark(#2a271f, #edf2fa);
+  --text-secondary: light-dark(#5c5646, #a1b0c7);
+  --text-muted: light-dark(#7c7563, #7687a1);
+  --text-inverse: light-dark(#faf7ee, #0f141d);
+
+  --border-subtle: light-dark(#d5ceba, #293448);
+  --border-strong: light-dark(#aba28a, #41506b);
+
+  --accent: light-dark(#276e57, #5ba4ff);
+  --accent-hover: light-dark(#1f5946, #79b6ff);
+  --accent-soft: light-dark(#dcece5, #1d3252);
+  --accent-text: light-dark(#1c5744, #9bc8ff);
+
+  --board-bg: light-dark(#faf7ee, #151c28);
+  --board-border-strong: light-dark(#464033, #8ea1be);
+  --board-border-thin: light-dark(#d5ceba, #2b364a);
+  --cell-given-text: light-dark(#27241c, #eef3fb);
+  --cell-user-text: light-dark(#1f6a52, #73b6ff);
+  --cell-note-text: light-dark(#6d6654, #90a2bd);
+  --cell-note-active: light-dark(#4a2700, #fef3c7);
+  --cell-note-active-bg: light-dark(#f3cf86, #735116);
+
+  --cell-peer-bg: light-dark(#f1ecdf, #1b2434);
+  --cell-same-bg: light-dark(#f3cf86, #664815);
+  --cell-same-ring: light-dark(rgba(173, 102, 12, 0.48), rgba(245, 190, 74, 0.72));
+  --cell-same-given-text: light-dark(#3f2203, #fef3c7);
+  --cell-same-user-text: light-dark(#6e3b00, #fde07a);
+  --cell-selected-bg: light-dark(#276e57, #529af7);
+  --cell-selected-ring: light-dark(#1a523f, #9ac9ff);
+  --cell-selected-text: light-dark(#faf7ee, #0a1220);
+  --cell-selected-note-text: light-dark(rgba(250, 247, 238, 0.85), rgba(10, 18, 32, 0.82));
+
+  --hint-focus-bg: light-dark(#eae2f8, #2e204f);
+  --hint-focus-ring: light-dark(#6d47c2, #a78bfa);
+  --hint-focus-badge-bg: light-dark(rgba(109, 71, 194, 0.16), rgba(167, 139, 250, 0.22));
+  --hint-place-bg: light-dark(#d4ecd9, #143624);
+  --hint-place-ring: light-dark(#227147, #34d399);
+  --hint-place-text: light-dark(#1d643e, #6ee7b7);
+  --hint-elim-bg: light-dark(#f5d6d6, #3f1822);
+  --hint-elim-text: light-dark(#a52828, #fda4af);
+
+  --error-bg: light-dark(#f6d5d2, #45181e);
+  --error-text: light-dark(#a82520, #fca5a5);
+  --error-ring: light-dark(#c6362f, #f87171);
+
+  --success-bg: light-dark(#d7ecdc, #153827);
+  --success-text: light-dark(#1e603d, #86efac);
+
+  --pause-overlay-bg: light-dark(rgba(244, 239, 226, 0.97), rgba(18, 24, 35, 0.97));
+  --backdrop-bg: light-dark(rgba(42, 39, 31, 0.45), rgba(3, 7, 18, 0.68));
+}
+
+:root[data-theme='eyecare'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
   --shadow-dialog: 0 20px 50px rgba(15, 23, 42, 0.24);
 
-  /* Light theme defaults */
   --bg-page: #f5f5f2;
   --bg-surface: #ffffff;
   --bg-surface-muted: #ecece7;
@@ -84,130 +158,4 @@
 
   --pause-overlay-bg: rgba(248, 248, 245, 0.96);
   --backdrop-bg: rgba(15, 23, 42, 0.45);
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.65);
-
-  --bg-page: #0f141d;
-  --bg-surface: #171e2b;
-  --bg-surface-muted: #212a3b;
-  --bg-surface-hover: #2a354a;
-  --bg-elevated: #1c2434;
-
-  --text-primary: #edf2fa;
-  --text-secondary: #a1b0c7;
-  --text-muted: #7687a1;
-  --text-inverse: #0f141d;
-
-  --border-subtle: #293448;
-  --border-strong: #41506b;
-
-  --accent: #5ba4ff;
-  --accent-hover: #79b6ff;
-  --accent-soft: #1d3252;
-  --accent-text: #9bc8ff;
-
-  --board-bg: #151c28;
-  --board-border-strong: #8ea1be;
-  --board-border-thin: #2b364a;
-  --cell-given-text: #eef3fb;
-  --cell-user-text: #73b6ff;
-  --cell-note-text: #90a2bd;
-  --cell-note-active: #fef3c7;
-  --cell-note-active-bg: #735116;
-
-  --cell-peer-bg: #1b2434;
-  --cell-same-bg: #664815;
-  --cell-same-ring: rgba(245, 190, 74, 0.72);
-  --cell-same-given-text: #fef3c7;
-  --cell-same-user-text: #fde07a;
-  --cell-selected-bg: #529af7;
-  --cell-selected-ring: #9ac9ff;
-  --cell-selected-text: #0a1220;
-  --cell-selected-note-text: rgba(10, 18, 32, 0.82);
-
-  --hint-focus-bg: #2e204f;
-  --hint-focus-ring: #a78bfa;
-  --hint-focus-badge-bg: rgba(167, 139, 250, 0.22);
-  --hint-place-bg: #143624;
-  --hint-place-ring: #34d399;
-  --hint-place-text: #6ee7b7;
-  --hint-elim-bg: #3f1822;
-  --hint-elim-text: #fda4af;
-
-  --error-bg: #45181e;
-  --error-text: #fca5a5;
-  --error-ring: #f87171;
-
-  --success-bg: #153827;
-  --success-text: #86efac;
-
-  --pause-overlay-bg: rgba(18, 24, 35, 0.97);
-  --backdrop-bg: rgba(3, 7, 18, 0.68);
-}
-
-:root[data-theme='eyecare'] {
-  color-scheme: light;
-
-  --bg-page: #ede8d9;
-  --bg-surface: #f7f3e7;
-  --bg-surface-muted: #e5dfcc;
-  --bg-surface-hover: #dad3bc;
-  --bg-elevated: #faf7ee;
-
-  --text-primary: #2a271f;
-  --text-secondary: #5c5646;
-  --text-muted: #7c7563;
-  --text-inverse: #faf7ee;
-
-  --border-subtle: #d5ceba;
-  --border-strong: #aba28a;
-
-  --accent: #276e57;
-  --accent-hover: #1f5946;
-  --accent-soft: #dcece5;
-  --accent-text: #1c5744;
-
-  --board-bg: #faf7ee;
-  --board-border-strong: #464033;
-  --board-border-thin: #d5ceba;
-  --cell-given-text: #27241c;
-  --cell-user-text: #1f6a52;
-  --cell-note-text: #6d6654;
-  --cell-note-active: #4a2700;
-  --cell-note-active-bg: #f3cf86;
-
-  --cell-peer-bg: #f1ecdf;
-  --cell-same-bg: #f3cf86;
-  --cell-same-ring: rgba(173, 102, 12, 0.48);
-  --cell-same-given-text: #3f2203;
-  --cell-same-user-text: #6e3b00;
-  --cell-selected-bg: #276e57;
-  --cell-selected-ring: #1a523f;
-  --cell-selected-text: #faf7ee;
-  --cell-selected-note-text: rgba(250, 247, 238, 0.85);
-
-  --hint-focus-bg: #eae2f8;
-  --hint-focus-ring: #6d47c2;
-  --hint-focus-badge-bg: rgba(109, 71, 194, 0.16);
-  --hint-place-bg: #d4ecd9;
-  --hint-place-ring: #227147;
-  --hint-place-text: #1d643e;
-  --hint-elim-bg: #f5d6d6;
-  --hint-elim-text: #a52828;
-
-  --error-bg: #f6d5d2;
-  --error-text: #a82520;
-  --error-ring: #c6362f;
-
-  --success-bg: #d7ecdc;
-  --success-text: #1e603d;
-
-  --pause-overlay-bg: rgba(244, 239, 226, 0.97);
-  --backdrop-bg: rgba(42, 39, 31, 0.45);
 }

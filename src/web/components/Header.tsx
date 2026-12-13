@@ -1,6 +1,6 @@
 import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from '../../core/index.ts';
 import type { DifficultyTier } from '../../core/types.ts';
-import type { GameState, ThemeMode } from '../state/game-store.ts';
+import type { GameState, ResolvedTheme, ThemeMode } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
 import styles from './Header.module.css';
@@ -12,6 +12,7 @@ export interface HeaderProps {
   readonly dailyDateKey: string;
   readonly dailyCompleted: boolean;
   readonly theme: ThemeMode;
+  readonly resolvedTheme: ResolvedTheme;
   readonly loading: boolean;
   readonly compactHeader?: boolean;
   readonly onSelectTier: (tier: DifficultyTier) => void;
@@ -23,10 +24,10 @@ export interface HeaderProps {
   readonly onOpenSettings: () => void;
 }
 
-const THEME_LABEL: Record<ThemeMode, string> = {
-  light: '亮色',
-  dark: '暗黑',
+const THEME_LABEL: Record<ResolvedTheme, string> = {
   eyecare: '护眼',
+  dark: '暗黑',
+  light: '亮色',
 };
 
 export function Header({
@@ -36,6 +37,7 @@ export function Header({
   dailyDateKey,
   dailyCompleted,
   theme,
+  resolvedTheme,
   loading,
   compactHeader = false,
   onSelectTier,
@@ -84,12 +86,25 @@ export function Header({
         <div className={styles.iconActions}>
           <button
             type="button"
-            className={styles.iconBtn}
+            className={`${styles.iconBtn} ${styles.themeBtn}`}
             onClick={onCycleTheme}
-            aria-label={`切换主题（当前：${THEME_LABEL[theme]}）`}
-            title={`主题：${THEME_LABEL[theme]}`}
+            aria-label={
+              theme === 'auto'
+                ? `切换主题（当前：自动 · ${THEME_LABEL[resolvedTheme]}）`
+                : `切换主题（当前：${THEME_LABEL[resolvedTheme]}）`
+            }
+            title={
+              theme === 'auto'
+                ? `主题：跟随系统（当前：${THEME_LABEL[resolvedTheme]}）· 点击切换`
+                : `主题：${THEME_LABEL[resolvedTheme]} · 点击切换`
+            }
           >
-            <span className={styles.themePill}>{THEME_LABEL[theme]}</span>
+            <span
+              className={styles.themeSwatch}
+              data-resolved={resolvedTheme}
+              aria-hidden="true"
+            />
+            <span className={styles.themePill}>{THEME_LABEL[resolvedTheme]}</span>
           </button>
           <button
             type="button"

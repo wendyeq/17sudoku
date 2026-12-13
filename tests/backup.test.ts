@@ -377,4 +377,34 @@ describe('progress backup export & import', () => {
     expect(await loadStats(memStorage, '2026-12-13')).toEqual(applied.stats);
     expect(await loadPlayedProgress(memStorage)).toEqual(applied.played);
   });
+
+  it('round-trips auto theme and falls back to auto for unknown theme values in backup JSON', () => {
+    const autoJson = serializeProgressBackup({
+      settings: { theme: 'auto', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: {
+        indices: { easy: [], medium: [], hard: [], clue17: [] },
+        cycles: createEmptyCycles(),
+      },
+    });
+    const parsedAuto = parseProgressBackup(autoJson, '2026-12-13');
+    expect(parsedAuto.ok).toBe(true);
+    if (parsedAuto.ok) {
+      expect(parsedAuto.backup.settings.theme).toBe('auto');
+    }
+
+    const unknownThemeJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      version: 1,
+      exportedAt: '2026-12-13T00:00:00.000Z',
+      settings: { theme: 'neon', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: { easy: [], medium: [], hard: [], clue17: [] },
+    });
+    const parsedFallback = parseProgressBackup(unknownThemeJson, '2026-12-13');
+    expect(parsedFallback.ok).toBe(true);
+    if (parsedFallback.ok) {
+      expect(parsedFallback.backup.settings.theme).toBe('auto');
+    }
+  });
 });

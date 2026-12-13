@@ -9,6 +9,7 @@ import {
 } from '../src/core/index.ts';
 import type { Digit, PackEntry } from '../src/core/types.ts';
 import {
+  DEFAULT_SETTINGS,
   applyActiveHint,
   applySolutionFallbackHint,
   computeDailyStreaks,
@@ -19,6 +20,7 @@ import {
   fillLegalNotes,
   getErrorCells,
   getRemainingDigitCounts,
+  isThemeMode,
   normalizePlayerStats,
   pickNextUnplayedIndex,
   placeDigit,
@@ -27,6 +29,7 @@ import {
   redo,
   requestPlacementHint,
   requestStepHint,
+  resolveTheme,
   restartGame,
   setErrorMode,
   setInputMode,
@@ -38,7 +41,9 @@ import {
 } from '../src/web/state/game-store.ts';
 import {
   deserializeGameState,
+  loadSettings,
   loadStats,
+  saveSettings,
   saveStats,
   serializeGameState,
 } from '../src/web/state/persistence.ts';
@@ -526,5 +531,31 @@ describe('game-store', () => {
     expect(replayed.status).toBe('playing');
     expect(replayed.elapsedSec).toBe(0);
     expect(replayed.statsRecorded).toBe(true);
+  });
+
+  it('defaults theme to auto (eyecare on light system, dark on dark system) and persists all modes', async () => {
+    expect(DEFAULT_SETTINGS.theme).toBe('auto');
+    expect(resolveTheme('auto', false)).toBe('eyecare');
+    expect(resolveTheme('auto', true)).toBe('dark');
+    expect(resolveTheme('eyecare', true)).toBe('eyecare');
+    expect(resolveTheme('dark', false)).toBe('dark');
+    expect(resolveTheme('light', true)).toBe('light');
+
+    expect(isThemeMode('auto')).toBe(true);
+    expect(isThemeMode('eyecare')).toBe(true);
+    expect(isThemeMode('dark')).toBe(true);
+    expect(isThemeMode('light')).toBe(true);
+    expect(isThemeMode('sepia')).toBe(false);
+
+    const storage = new MemoryStorageAdapter();
+    expect((await loadSettings(storage)).theme).toBe('auto');
+
+    for (const theme of ['auto', 'eyecare', 'dark', 'light'] as const) {
+      await saveSettings(storage, { ...DEFAULT_SETTINGS, theme });
+      expect((await loadSettings(storage)).theme).toBe(theme);
+    }
+
+    await storage.set('settings:v1', { theme: 'unknown-theme' });
+    expect((await loadSettings(storage)).theme).toBe('auto');
   });
 });
