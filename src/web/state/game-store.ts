@@ -874,6 +874,13 @@ export function recordGameWin(
   state: GameState,
   todayDateKey?: string,
 ): { readonly stats: PlayerStats; readonly isNewBest: boolean } {
+  if (
+    state.source.kind === 'daily' &&
+    stats.daily.completedDates.includes(state.source.dateKey)
+  ) {
+    return { stats, isNewBest: false };
+  }
+
   const tier = state.source.tier;
   const prevTier = stats.tiers[tier];
   const isNewBest = prevTier.bestTimeSec === null || state.elapsedSec < prevTier.bestTimeSec;
@@ -889,15 +896,12 @@ export function recordGameWin(
   let nextDaily = stats.daily;
   if (state.source.kind === 'daily') {
     const dateKey = state.source.dateKey;
-    const alreadyCompleted = stats.daily.completedDates.includes(dateKey);
-    const nextDates = alreadyCompleted
-      ? stats.daily.completedDates
-      : [...stats.daily.completedDates, dateKey].sort();
+    const nextDates = [...stats.daily.completedDates, dateKey].sort();
     const streaks = computeDailyStreaks(nextDates, todayDateKey ?? dateKey);
     nextDaily = {
       completedDates: nextDates,
       currentStreak: streaks.currentStreak,
-      bestStreak: streaks.bestStreak,
+      bestStreak: Math.max(stats.daily.bestStreak, streaks.bestStreak),
       totalCompleted: nextDates.length,
     };
   }

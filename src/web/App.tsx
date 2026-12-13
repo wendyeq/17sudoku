@@ -362,9 +362,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
       const baseEntry = pack.entries[selection.puzzleIndex]!;
       const dailyEntry = buildDailyEntry(baseEntry, selection.transformSeed);
-      const alreadyCompletedToday = statsRef.current.daily.completedDates.includes(dateKey);
 
-      const created = createGameState(
+      const nextGame = createGameState(
         dailyEntry,
         {
           kind: 'daily',
@@ -374,9 +373,6 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         },
         { settings: settingsRef.current },
       );
-      const nextGame: GameState = alreadyCompletedToday
-        ? { ...created, statsRecorded: true }
-        : created;
       resetWinCeremony();
       setGame(nextGame);
     } catch (err) {
@@ -544,14 +540,16 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       const originCell = findWinOriginCell(game);
 
       const { stats: nextStats, isNewBest } = recordGameWin(statsRef.current, game, todayKey);
-      statsRef.current = nextStats;
-      setStats(nextStats);
-      void saveMergedStats(storage, nextStats, todayKey).then((persisted) => {
-        if (!arePlayerStatsEqual(statsRef.current, persisted)) {
-          statsRef.current = persisted;
-          setStats(persisted);
-        }
-      });
+      if (nextStats !== statsRef.current) {
+        statsRef.current = nextStats;
+        setStats(nextStats);
+        void saveMergedStats(storage, nextStats, todayKey).then((persisted) => {
+          if (!arePlayerStatsEqual(statsRef.current, persisted)) {
+            statsRef.current = persisted;
+            setStats(persisted);
+          }
+        });
+      }
 
       const marked: GameState = { ...game, statsRecorded: true };
       gameRef.current = marked;

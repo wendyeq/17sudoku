@@ -417,6 +417,21 @@ describe('game-store', () => {
     expect(stats.daily.currentStreak).toBe(1);
     expect(stats.daily.bestStreak).toBe(1);
 
+    // Replaying an already-completed daily date must not double-count tier stats or overwrite best time
+    const fasterDailyReplay = { ...state, elapsedSec: 5, statsRecorded: false };
+    const recReplay = recordGameWin(stats, fasterDailyReplay, '2026-12-12');
+    expect(recReplay.isNewBest).toBe(false);
+    expect(recReplay.stats).toBe(stats);
+    expect(recReplay.stats.tiers.easy.completedCount).toBe(1);
+    expect(recReplay.stats.tiers.easy.bestTimeSec).toBe(42);
+
+    // After resetting stats mid-game, winning the daily date records normally
+    const recAfterReset = recordGameWin(createEmptyPlayerStats(), fasterDailyReplay, '2026-12-12');
+    expect(recAfterReset.isNewBest).toBe(true);
+    expect(recAfterReset.stats.tiers.easy.completedCount).toBe(1);
+    expect(recAfterReset.stats.tiers.easy.bestTimeSec).toBe(5);
+    expect(recAfterReset.stats.daily.completedDates).toEqual(['2026-12-12']);
+
     // Multi-day streak math
     const streaks = computeDailyStreaks(
       ['2026-12-08', '2026-12-10', '2026-12-11', '2026-12-12'],
