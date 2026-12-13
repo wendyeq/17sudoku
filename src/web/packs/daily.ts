@@ -4,6 +4,19 @@ import type { DifficultyTier, PackEntry, PackManifest } from '../../core/types.t
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
+ * Epoch date key for Daily Challenge issue numbering (#1 = 2026-12-01).
+ */
+export const DAILY_EPOCH_DATE_KEY = '2026-12-01';
+
+function parseDateKeyToUtcDay(dateKey: string): number {
+  const match = DATE_KEY_RE.exec(dateKey)!;
+  const year = Number.parseInt(match[1]!, 10);
+  const month = Number.parseInt(match[2]!, 10);
+  const day = Number.parseInt(match[3]!, 10);
+  return Date.UTC(year, month - 1, day);
+}
+
+/**
  * Validates a YYYY-MM-DD local calendar date string (rejects invalid months/days like 2026-02-30).
  */
 export function isValidDateKey(value: unknown): value is string {
@@ -19,6 +32,33 @@ export function isValidDateKey(value: unknown): value is string {
     date.getMonth() === month - 1 &&
     date.getDate() === day
   );
+}
+
+/**
+ * Computes the 1-based Daily Challenge issue number from a local calendar date key.
+ * Returns null if either date key is invalid or earlier than the epoch date.
+ */
+export function getDailyIssueNumber(
+  dateKey: string,
+  epochKey: string = DAILY_EPOCH_DATE_KEY,
+): number | null {
+  if (!isValidDateKey(dateKey) || !isValidDateKey(epochKey)) return null;
+  const targetUtc = parseDateKeyToUtcDay(dateKey);
+  const epochUtc = parseDateKeyToUtcDay(epochKey);
+  const diffDays = Math.round((targetUtc - epochUtc) / 86_400_000);
+  return diffDays >= 0 ? diffDays + 1 : null;
+}
+
+/**
+ * Formats a daily challenge title prefix ("每日 #13"), falling back to "每日 YYYY-MM-DD"
+ * if the date precedes the epoch.
+ */
+export function formatDailyIssueTag(
+  dateKey: string,
+  epochKey: string = DAILY_EPOCH_DATE_KEY,
+): string {
+  const issue = getDailyIssueNumber(dateKey, epochKey);
+  return issue !== null ? `每日 #${issue}` : `每日 ${dateKey}`;
 }
 
 /**

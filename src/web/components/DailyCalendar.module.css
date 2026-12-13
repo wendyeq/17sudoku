@@ -1,0 +1,187 @@
+.wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.navGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.navBtn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.navBtn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.navBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.monthLabel {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  min-width: 82px;
+  text-align: center;
+}
+
+.stamp {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stampPending {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.stampLit {
+  background: var(--win-gold-bg);
+  color: var(--win-gold-text);
+  border: 1px solid var(--win-gold-border);
+}
+
+.stampFull {
+  background: var(--win-gold-bg);
+  color: var(--win-gold-text);
+  border: 1.5px solid var(--win-clue17-card-border);
+  box-shadow: 0 0 0 2px var(--win-clue17-emblem-glow);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.weekday {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-bottom: 2px;
+}
+
+.emptyCell {
+  height: 24px;
+}
+
+.dayCell {
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dayFuture {
+  opacity: 0.45;
+}
+
+.dayDone {
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-weight: 700;
+  opacity: 1;
+}
+
+.dayToday {
+  box-shadow: inset 0 0 0 1.5px var(--cal-today-ring);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.dayDone.dayToday {
+  box-shadow:
+    0 0 0 1.5px var(--win-gold-bg),
+    0 0 0 3px var(--cal-today-ring);
+  color: var(--text-inverse);
+}
+
+.milestoneRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.milestoneBox {
+  padding: 7px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.milestoneLit {
+  background: var(--win-gold-bg);
+  border-color: var(--win-clue17-card-border);
+}
+
+.milestoneTitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.milestoneLit .milestoneTitle {
+  color: var(--win-gold-text);
+}
+
+.milestoneDetail {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.milestoneLit .milestoneDetail {
+  color: var(--win-gold-text);
+  opacity: 0.9;
+}

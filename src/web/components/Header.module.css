@@ -214,6 +214,14 @@
   text-overflow: ellipsis;
 }
 
+.puzzleBadgeDaily {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
 .modeTag {
   font-size: 11px;
   padding: 1px 6px;

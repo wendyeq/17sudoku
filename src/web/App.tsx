@@ -84,17 +84,30 @@ import { StatsDialog } from './components/StatsDialog.tsx';
 import { WinConfetti } from './components/WinConfetti.tsx';
 import { WinHonorOverlay } from './components/WinHonorOverlay.tsx';
 import { WinPanel } from './components/WinPanel.tsx';
-import { findWinOriginCell, type WinContext } from './utils/win-summary.ts';
+import { detectCompletedPulses } from './utils/completion-pulse.ts';
+import { getTotalWins } from './utils/milestones.ts';
+import { pickNextPauseTip, type PauseTip } from './utils/pause-tips.ts';
+import {
+  buildWinSummary,
+  findWinOriginCell,
+  type WinContext,
+  type WinTier,
+} from './utils/win-summary.ts';
 import styles from './App.module.css';
 
 const THEME_CYCLE: readonly ResolvedTheme[] = ['eyecare', 'dark', 'light'];
 const TIMER_SAVE_INTERVAL_SEC = 8;
 const HONOR_OVERLAY_DELAY_MS = 540;
+const EMPTY_PULSE_CELLS: ReadonlyMap<number, number> = new Map();
 const EMPTY_WIN_CONTEXT: WinContext = {
   isNewBest: false,
   previousBestSec: null,
   previousAvgSec: null,
   originCell: null,
+  previousStreak: 0,
+  isFirstDailyWinToday: false,
+  isFirstClue17Win: false,
+  previousTotalWins: 0,
 };
 
 function readSystemPrefersDark(): boolean {
@@ -179,6 +192,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const [freshWin, setFreshWin] = useState<boolean>(false);
   const [showHonorOverlay, setShowHonorOverlay] = useState<boolean>(false);
   const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
+  const [pulseState, setPulseState] = useState<{
+    readonly seq: number;
+    readonly cells: ReadonlyMap<number, number>;
+  }>({ seq: 0, cells: EMPTY_PULSE_CELLS });
+  const [pauseTip, setPauseTip] = useState<PauseTip | null>(null);
 
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
@@ -186,6 +204,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const supportsPopover =
     typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
   const honorTimerRef = useRef<number | null>(null);
+  const pulseTimerRef = useRef<number | null>(null);
+  const pulsedUnitsRef = useRef<Set<string>>(new Set());
+  const prevGameForEffectsRef = useRef<GameState | null>(null);
+  const lastPauseTipIdRef = useRef<string | null>(null);
   const prevGameStatusRef = useRef<GameState['status'] | null>(null);
   const gameRef = useRef<GameState | null>(game);
   gameRef.current = game;
@@ -211,13 +233,23 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     }
   }, []);
 
+  const clearPulseState = useCallback(() => {
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = null;
+    }
+    pulsedUnitsRef.current.clear();
+    setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
+  }, []);
+
   const resetWinCeremony = useCallback(() => {
     clearHonorTimer();
+    clearPulseState();
     setFreshWin(false);
     setShowHonorOverlay(false);
     setConfettiBurstKey(0);
     setWinContext(EMPTY_WIN_CONTEXT);
-  }, [clearHonorTimer]);
+  }, [clearHonorTimer, clearPulseState]);
 
   const triggerWinCeremony = useCallback(
     (ctx: WinContext) => {
@@ -242,7 +274,49 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     [clearHonorTimer],
   );
 
-  useEffect(() => clearHonorTimer, [clearHonorTimer]);
+  useEffect(() => {
+    return () => {
+      clearHonorTimer();
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+        pulseTimerRef.current = null;
+      }
+    };
+  }, [clearHonorTimer]);
+
+  // Detect mid-game row/col/box/digit completion pulses and pause-overlay bookmark transitions
+  useEffect(() => {
+    const prev = prevGameForEffectsRef.current;
+    prevGameForEffectsRef.current = game;
+
+    if (!game) return;
+
+    if (game.isPaused && !prev?.isPaused) {
+      const nextTip = pickNextPauseTip(lastPauseTipIdRef.current);
+      lastPauseTipIdRef.current = nextTip.id;
+      setPauseTip(nextTip);
+    }
+
+    if (!prev || !hydratedRef.current) return;
+
+    const pulse = detectCompletedPulses(prev, game, pulsedUnitsRef.current, {
+      includeDigitInConflict: true,
+    });
+    if (pulse.completedKeys.length === 0) return;
+
+    for (const key of pulse.completedKeys) {
+      pulsedUnitsRef.current.add(key);
+    }
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current);
+    }
+    setPulseState((cur) => ({ seq: cur.seq + 1, cells: pulse.cellDelaysMs }));
+    const maxDelay = Math.max(0, ...pulse.cellDelaysMs.values());
+    pulseTimerRef.current = window.setTimeout(() => {
+      pulseTimerRef.current = null;
+      setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
+    }, maxDelay + 360);
+  }, [game]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -531,16 +605,26 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
     if (game.status === 'won' && !game.statsRecorded) {
       const todayKey = getLocalDateKey();
-      const prevTierStats = statsRef.current.tiers[game.source.tier];
+      const prevStats = statsRef.current;
+      const prevTierStats = prevStats.tiers[game.source.tier];
       const previousBestSec = prevTierStats.bestTimeSec;
       const previousAvgSec =
         prevTierStats.completedCount > 0
           ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
           : null;
+      const previousStreak = prevStats.daily.currentStreak;
+      const previousTotalWins = getTotalWins(prevStats);
+      const isFirstDailyWinToday =
+        game.source.kind === 'daily' &&
+        !prevStats.daily.completedDates.includes(game.source.dateKey);
       const originCell = findWinOriginCell(game);
 
-      const { stats: nextStats, isNewBest } = recordGameWin(statsRef.current, game, todayKey);
-      if (nextStats !== statsRef.current) {
+      const { stats: nextStats, isNewBest } = recordGameWin(prevStats, game, todayKey);
+      const isFirstClue17Win =
+        game.source.tier === 'clue17' &&
+        prevStats.tiers.clue17.completedCount === 0 &&
+        nextStats.tiers.clue17.completedCount > 0;
+      if (nextStats !== prevStats) {
         statsRef.current = nextStats;
         setStats(nextStats);
         void saveMergedStats(storage, nextStats, todayKey).then((persisted) => {
@@ -561,12 +645,17 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         previousBestSec,
         previousAvgSec,
         originCell,
+        previousStreak,
+        isFirstDailyWinToday,
+        isFirstClue17Win,
+        previousTotalWins,
       });
       return;
     }
 
     if (game.status === 'won' && prevStatus === 'playing') {
-      const prevTierStats = statsRef.current.tiers[game.source.tier];
+      const curStats = statsRef.current;
+      const prevTierStats = curStats.tiers[game.source.tier];
       const previousAvgSec =
         prevTierStats.completedCount > 0
           ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
@@ -576,6 +665,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         previousBestSec: prevTierStats.bestTimeSec,
         previousAvgSec,
         originCell: findWinOriginCell(game),
+        previousStreak: curStats.daily.currentStreak,
+        isFirstDailyWinToday: false,
+        isFirstClue17Win: false,
+        previousTotalWins: getTotalWins(curStats),
       });
     }
 
@@ -898,11 +991,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const isDaily = game?.source.kind === 'daily';
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
   const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
+  const winTier: WinTier =
+    game?.status === 'won' ? buildWinSummary(game, stats, winContext).tier : 'highlight';
 
   return (
     <div className={styles.page}>
       <main className={styles.shell}>
-        <WinConfetti burstKey={confettiBurstKey} theme={resolvedTheme} />
+        <WinConfetti burstKey={confettiBurstKey} theme={resolvedTheme} tier={winTier} />
         <Header
           game={game}
           activeTier={activeTier}
@@ -945,6 +1040,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               game={game}
               celebrateWin={freshWin}
               winOriginCell={winContext.originCell}
+              pulseCells={pulseState.cells}
+              pulseSeq={pulseState.seq}
+              pauseTip={pauseTip}
               winOverlay={
                 game.status === 'won' && showHonorOverlay ? (
                   <WinHonorOverlay

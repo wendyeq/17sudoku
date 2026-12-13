@@ -3,6 +3,7 @@ import { DIFFICULTY_TIERS } from '../../core/index.ts';
 import type { PlayerStats } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration, formatPercent } from '../utils/format.ts';
+import { DailyCalendar } from './DailyCalendar.tsx';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './StatsDialog.module.css';
 
@@ -89,6 +90,11 @@ export function StatsDialog({
             <span className={styles.metricLabel}>累计打卡</span>
           </div>
         </div>
+        <DailyCalendar
+          completedDates={stats.daily.completedDates}
+          todayDateKey={todayDateKey}
+          stats={stats}
+        />
       </section>
 
       <section className={styles.tierSection} aria-label="四档难度统计">
