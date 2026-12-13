@@ -52,7 +52,7 @@ describe('pack-codec', () => {
     ).toThrow();
   });
 
-  it('encodes, validates sha256, and decodes manifest.json', () => {
+  it('encodes, validates sha256, and decodes pack-index.json', () => {
     const manifest: PackManifest = {
       version: 1,
       format: 'pack-a-v1',

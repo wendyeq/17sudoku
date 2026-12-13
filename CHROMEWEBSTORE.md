@@ -54,7 +54,7 @@ Chinese (Simplified) — with English listing below
 ### English Store Listing
 
 **Short Description (≤ 132 chars)** [REQUIRED]
-Minimal offline pure-logic Sudoku in your side panel: 4,000 puzzles across 4 tiers including 17-clue classics, step hints & daily play.
+Offline pure-logic Sudoku in your side panel: 4,000 puzzles across 4 tiers including 17-clue classics, step hints & daily play.
 
 **Detailed Description** [REQUIRED]
 
@@ -156,7 +156,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 ## Privacy Policy (Ready-to-Host Text)
 
 **Privacy Policy URL** [REQUIRED before publishing]
-`https://wendyeq.github.io/17sudoku/privacy.html`（已生成静态页 `public/privacy.html`，推送 `main` 后由 GitHub Pages 自动部署生效）
+`https://wendyeq.github.io/17sudoku/privacy.html`（静态页 `public/privacy.html` 已由 GitHub Pages 自动部署生效，实测返回 HTTP 200）
 
 > **Privacy Policy — 17 Sudoku · 纯逻辑数独**
 >
@@ -202,13 +202,13 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 - [x] Zero remote scripts, zero `eval()`, zero source maps in `dist-ext/`
 - [x] All 4 offline puzzle packs (4,000 puzzles) verified with matching SHA-256 digests
 - [x] Unpacked extension total size `< 1 MB`
-- [x] Release ZIP generated cleanly via `npm run zip:ext` with `manifest.json` at archive root and excluding `.git/`, `node_modules/`, `.env`, `CHROMEWEBSTORE.md`, `.DS_Store`, `*.map`
+- [x] Release ZIP generated cleanly via `npm run zip:ext` with a single `manifest.json` at archive root (`packs/pack-index.json` for puzzle index) and excluding `.git/`, `node_modules/`, `.env`, `CHROMEWEBSTORE.md`, `.DS_Store`, `*.map`
 
 ### Store Dashboard & Assets (Complete Before Clicking "Submit")
 - [x] Generate & visually verify 5 store screenshots (`1280×800`, 24-bit RGB PNG) in `store-assets/`
 - [x] Generate & visually verify Small Promo Tile (`440×280`) & Marquee Promo Tile (`1400×560`) + CWS safe-padded `store-icon-128.png`
 - [x] Prepare static bilingual Privacy Policy page (`public/privacy.html` → `https://wendyeq.github.io/17sudoku/privacy.html`)
-- [ ] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
+- [x] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
 - [ ] Upload `17sudoku-ext-v1.0.0.zip` and all 8 visual assets from `store-assets/` to Chrome Web Store Dashboard
 - [ ] Fill Publisher Name, monitored Contact Email, Homepage URL (`https://wendyeq.github.io/17sudoku/`), Support URL, and Privacy Policy URL (`https://wendyeq.github.io/17sudoku/privacy.html`)
 - [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab

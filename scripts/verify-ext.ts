@@ -115,10 +115,16 @@ function main(): void {
   const manifestPath = resolve(distDir, 'manifest.json');
   assert(existsSync(manifestPath), 'dist-ext/manifest.json does not exist');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ManifestShape;
+  const pkgPath = resolve(scriptDir, '../package.json');
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: unknown };
 
   assert(manifest.manifest_version === 3, 'manifest_version must be 3');
   assert(typeof manifest.name === 'string' && manifest.name.length > 0 && manifest.name.length <= 75, 'manifest.name must be 1..75 chars');
   assert(typeof manifest.version === 'string' && /^\d+\.\d+\.\d+/.test(manifest.version), 'manifest.version must be valid semver');
+  assert(
+    manifest.version === pkg.version,
+    `manifest.version (${String(manifest.version)}) must match package.json version (${String(pkg.version)})`,
+  );
   assert(typeof manifest.description === 'string' && manifest.description.length <= 132, 'manifest.description must be <= 132 chars');
 
   assert(Array.isArray(manifest.permissions), 'manifest.permissions must be an array');
