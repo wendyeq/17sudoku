@@ -287,20 +287,33 @@ describe('ChromeStorageAdapter', () => {
     onChanged.emit({ 'played:v2': { oldValue: { version: 2 } } }, 'sync');
     expect(received).toEqual([]);
 
-    // Sync update for played:v2 is delivered
+    // Sync update for played:v2, settings:v1, and stats:v1 are delivered
     const incoming = serializePlayedV2({
       indices: { easy: [3, 4], medium: [], hard: [], clue17: [] },
       cycles: { easy: 0, medium: 0, hard: 0, clue17: 0 },
     });
+    const incomingSettings = { theme: 'dark', inputMode: 'digit-first', errorMode: 'solution' };
+    const incomingStats = { daily: { completedDates: ['2026-12-13'] } };
     onChanged.emit({ 'played:v2': { newValue: incoming } }, 'sync');
-    expect(received).toEqual([{ key: 'played:v2', newValue: incoming }]);
+    onChanged.emit(
+      {
+        'settings:v1': { newValue: incomingSettings },
+        'stats:v1': { newValue: incomingStats },
+      },
+      'sync',
+    );
+    expect(received).toEqual([
+      { key: 'played:v2', newValue: incoming },
+      { key: 'settings:v1', newValue: incomingSettings },
+      { key: 'stats:v1', newValue: incomingStats },
+    ]);
 
     unsubscribe();
     expect(onChanged.listeners.size).toBe(0);
 
     // No further events after unsubscribe
     onChanged.emit({ 'played:v2': { newValue: incoming } }, 'sync');
-    expect(received.length).toBe(1);
+    expect(received.length).toBe(3);
 
     // Safe no-op when onChanged is absent
     const withoutEvents = new ChromeStorageAdapter({ local, sync });

@@ -84,6 +84,23 @@ export const DEFAULT_SETTINGS: GameSettings = {
   errorMode: 'conflict',
 };
 
+export function parseGameSettings(raw: unknown): GameSettings | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Partial<GameSettings>;
+  const hasAnyValidField =
+    obj.theme !== undefined || obj.inputMode !== undefined || obj.errorMode !== undefined;
+  if (!hasAnyValidField) return null;
+  return {
+    theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
+    inputMode: obj.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
+    errorMode: obj.errorMode === 'solution' ? 'solution' : 'conflict',
+  };
+}
+
+export function areSettingsEqual(a: GameSettings, b: GameSettings): boolean {
+  return a.theme === b.theme && a.inputMode === b.inputMode && a.errorMode === b.errorMode;
+}
+
 export interface GameState {
   readonly source: PuzzleSource;
   readonly entry: PackEntry;
@@ -913,4 +930,81 @@ export function normalizePlayerStats(
       totalCompleted: completedDates.length,
     },
   };
+}
+
+function mergeBestTime(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}
+
+/**
+ * Idempotently merges two PlayerStats snapshots:
+ * - Per tier: takes max counters and minimum non-null bestTimeSec
+ * - Daily: takes the sorted union of completedDates and recomputes streaks
+ */
+export function mergePlayerStats(
+  current: PlayerStats,
+  incoming: PlayerStats,
+  todayDateKey: string = getLocalDateKey(),
+): PlayerStats {
+  const base = createEmptyPlayerStats();
+  const tiers = { ...base.tiers };
+
+  for (const tier of DIFFICULTY_TIERS) {
+    const a: TierStats = current.tiers[tier];
+    const b: TierStats = incoming.tiers[tier];
+    tiers[tier] = {
+      completedCount: Math.max(a.completedCount, b.completedCount),
+      bestTimeSec: mergeBestTime(a.bestTimeSec, b.bestTimeSec),
+      totalTimeSec: Math.max(a.totalTimeSec, b.totalTimeSec),
+      mistakeFreeCount: Math.max(a.mistakeFreeCount, b.mistakeFreeCount),
+      noHintCount: Math.max(a.noHintCount, b.noHintCount),
+    };
+  }
+
+  const completedDates = Array.from(
+    new Set([...current.daily.completedDates, ...incoming.daily.completedDates]),
+  );
+
+  return normalizePlayerStats(
+    {
+      tiers,
+      daily: {
+        completedDates,
+        currentStreak: 0,
+        bestStreak: Math.max(current.daily.bestStreak, incoming.daily.bestStreak),
+        totalCompleted: completedDates.length,
+      },
+    },
+    todayDateKey,
+  );
+}
+
+export function arePlayerStatsEqual(a: PlayerStats, b: PlayerStats): boolean {
+  for (const tier of DIFFICULTY_TIERS) {
+    const ta = a.tiers[tier];
+    const tb = b.tiers[tier];
+    if (
+      ta.completedCount !== tb.completedCount ||
+      ta.bestTimeSec !== tb.bestTimeSec ||
+      ta.totalTimeSec !== tb.totalTimeSec ||
+      ta.mistakeFreeCount !== tb.mistakeFreeCount ||
+      ta.noHintCount !== tb.noHintCount
+    ) {
+      return false;
+    }
+  }
+  if (
+    a.daily.currentStreak !== b.daily.currentStreak ||
+    a.daily.bestStreak !== b.daily.bestStreak ||
+    a.daily.totalCompleted !== b.daily.totalCompleted ||
+    a.daily.completedDates.length !== b.daily.completedDates.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.daily.completedDates.length; i++) {
+    if (a.daily.completedDates[i] !== b.daily.completedDates[i]) return false;
+  }
+  return true;
 }

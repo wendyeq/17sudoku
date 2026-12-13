@@ -11,11 +11,16 @@ import {
   DEFAULT_SETTINGS,
   applyActiveHint,
   applySolutionFallbackHint,
+  arePlayerStatsEqual,
+  areSettingsEqual,
   createEmptyPlayerStats,
   createGameState,
   dismissHint,
   eraseCell,
   fillLegalNotes,
+  mergePlayerStats,
+  normalizePlayerStats,
+  parseGameSettings,
   pickNextUnplayedIndex,
   pressDigit,
   recordGameWin,
@@ -42,11 +47,14 @@ import {
 } from './state/game-store.ts';
 import {
   KEY_PLAYED_V2,
+  KEY_SETTINGS,
+  KEY_STATS,
   loadGameState,
   loadPlayedProgress,
   loadSettings,
   loadStats,
   saveGameState,
+  saveMergedStats,
   savePlayedProgress,
   saveSettings,
   saveStats,
@@ -152,6 +160,7 @@ export function App({ compactHeader = false }: AppProps) {
   const gameRef = useRef<GameState | null>(game);
   gameRef.current = game;
   const lastSavedGameRef = useRef<GameState | null>(null);
+  const lastPersistedSettingsRef = useRef<GameSettings | null>(null);
   const statsRef = useRef<PlayerStats>(stats);
   statsRef.current = stats;
   const playedProgressRef = useRef<PlayedProgress>(playedProgress);
@@ -283,12 +292,14 @@ export function App({ compactHeader = false }: AppProps) {
         if (cancelled) return;
 
         const mergedPlayed = mergePlayedProgress(playedProgressRef.current, loadedPlayed);
+        const mergedStats = mergePlayerStats(statsRef.current, loadedStats, getLocalDateKey());
+        lastPersistedSettingsRef.current = loadedSettings;
         setSettings(loadedSettings);
         applyThemeToDocument(loadedSettings.theme);
-        setStats(loadedStats);
+        setStats(mergedStats);
         setPlayedProgress(mergedPlayed);
         settingsRef.current = loadedSettings;
-        statsRef.current = loadedStats;
+        statsRef.current = mergedStats;
         playedProgressRef.current = mergedPlayed;
 
         let mf: PackManifest | null = null;
@@ -335,13 +346,40 @@ export function App({ compactHeader = false }: AppProps) {
   useEffect(() => {
     if (!storage.subscribe) return;
     return storage.subscribe((key, newValue) => {
-      if (key !== KEY_PLAYED_V2) return;
-      const incoming = decodePlayedProgress(newValue);
-      if (!incoming) return;
-      const merged = mergePlayedProgress(playedProgressRef.current, incoming);
-      if (arePlayedProgressEqual(playedProgressRef.current, merged)) return;
-      playedProgressRef.current = merged;
-      setPlayedProgress(merged);
+      if (key === KEY_PLAYED_V2) {
+        const incoming = decodePlayedProgress(newValue);
+        if (!incoming) return;
+        const merged = mergePlayedProgress(playedProgressRef.current, incoming);
+        if (arePlayedProgressEqual(playedProgressRef.current, merged)) return;
+        playedProgressRef.current = merged;
+        setPlayedProgress(merged);
+        return;
+      }
+
+      if (key === KEY_SETTINGS) {
+        const incoming = parseGameSettings(newValue);
+        if (!incoming || areSettingsEqual(settingsRef.current, incoming)) return;
+        lastPersistedSettingsRef.current = incoming;
+        settingsRef.current = incoming;
+        applyThemeToDocument(incoming.theme);
+        setSettings(incoming);
+        setGame((prev) =>
+          prev
+            ? setErrorMode(setInputMode(prev, incoming.inputMode), incoming.errorMode)
+            : prev,
+        );
+        return;
+      }
+
+      if (key === KEY_STATS) {
+        if (!newValue || typeof newValue !== 'object' || Array.isArray(newValue)) return;
+        const todayKey = getLocalDateKey();
+        const incoming = normalizePlayerStats(newValue as Partial<PlayerStats>, todayKey);
+        const merged = mergePlayerStats(statsRef.current, incoming, todayKey);
+        if (arePlayerStatsEqual(statsRef.current, merged)) return;
+        statsRef.current = merged;
+        setStats(merged);
+      }
     });
   }, [storage]);
 
@@ -355,10 +393,17 @@ export function App({ compactHeader = false }: AppProps) {
     return () => mql.removeEventListener('change', onChange);
   }, []);
 
-  // Apply theme changes and persist settings
+  // Apply theme changes and persist local user settings (skip echo writes from remote sync/import)
   useEffect(() => {
     applyThemeToDocument(settings.theme);
     if (!hydratedRef.current) return;
+    if (
+      lastPersistedSettingsRef.current &&
+      areSettingsEqual(lastPersistedSettingsRef.current, settings)
+    ) {
+      return;
+    }
+    lastPersistedSettingsRef.current = settings;
     void saveSettings(storage, settings);
   }, [settings, storage]);
 
@@ -375,7 +420,12 @@ export function App({ compactHeader = false }: AppProps) {
       statsRef.current = nextStats;
       setStats(nextStats);
       setLastWinNewBest(isNewBest);
-      void saveStats(storage, nextStats);
+      void saveMergedStats(storage, nextStats, todayKey).then((persisted) => {
+        if (!arePlayerStatsEqual(statsRef.current, persisted)) {
+          statsRef.current = persisted;
+          setStats(persisted);
+        }
+      });
 
       const marked: GameState = { ...game, statsRecorded: true };
       gameRef.current = marked;
@@ -612,6 +662,7 @@ export function App({ compactHeader = false }: AppProps) {
 
   const handleResetStats = useCallback(() => {
     const empty = createEmptyPlayerStats();
+    statsRef.current = empty;
     setStats(empty);
     void saveStats(storage, empty);
     showToast('已重置全部统计记录');
@@ -665,6 +716,7 @@ export function App({ compactHeader = false }: AppProps) {
         todayKey,
       );
 
+      lastPersistedSettingsRef.current = applied.settings;
       settingsRef.current = applied.settings;
       statsRef.current = applied.stats;
       playedProgressRef.current = applied.played;

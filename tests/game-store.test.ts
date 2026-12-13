@@ -12,6 +12,8 @@ import {
   DEFAULT_SETTINGS,
   applyActiveHint,
   applySolutionFallbackHint,
+  arePlayerStatsEqual,
+  areSettingsEqual,
   computeDailyStreaks,
   computeSolution,
   createEmptyPlayerStats,
@@ -22,6 +24,7 @@ import {
   getRemainingDigitCounts,
   isThemeMode,
   normalizePlayerStats,
+  parseGameSettings,
   pickNextUnplayedIndex,
   placeDigit,
   pressDigit,
@@ -43,6 +46,7 @@ import {
   deserializeGameState,
   loadSettings,
   loadStats,
+  saveMergedStats,
   saveSettings,
   saveStats,
   serializeGameState,
@@ -557,5 +561,93 @@ describe('game-store', () => {
 
     await storage.set('settings:v1', { theme: 'unknown-theme' });
     expect((await loadSettings(storage)).theme).toBe('auto');
+  });
+
+  it('parses/compares settings and merges concurrent stats safely via saveMergedStats', async () => {
+    expect(parseGameSettings(null)).toBeNull();
+    expect(parseGameSettings({})).toBeNull();
+    expect(parseGameSettings([])).toBeNull();
+    expect(
+      parseGameSettings({ theme: 'dark', inputMode: 'digit-first', errorMode: 'solution' }),
+    ).toEqual({
+      theme: 'dark',
+      inputMode: 'digit-first',
+      errorMode: 'solution',
+    });
+    expect(
+      areSettingsEqual(
+        { theme: 'auto', inputMode: 'cell-first', errorMode: 'conflict' },
+        { theme: 'auto', inputMode: 'cell-first', errorMode: 'conflict' },
+      ),
+    ).toBe(true);
+    expect(
+      areSettingsEqual(
+        { theme: 'auto', inputMode: 'cell-first', errorMode: 'conflict' },
+        { theme: 'dark', inputMode: 'cell-first', errorMode: 'conflict' },
+      ),
+    ).toBe(false);
+
+    const storage = new MemoryStorageAdapter();
+    const remoteStats = normalizePlayerStats(
+      {
+        tiers: {
+          ...createEmptyPlayerStats().tiers,
+          easy: {
+            completedCount: 5,
+            bestTimeSec: 70,
+            totalTimeSec: 600,
+            mistakeFreeCount: 4,
+            noHintCount: 5,
+          },
+        },
+        daily: {
+          completedDates: ['2026-12-12'],
+          currentStreak: 1,
+          bestStreak: 1,
+          totalCompleted: 1,
+        },
+      },
+      '2026-12-13',
+    );
+    await saveStats(storage, remoteStats);
+
+    // Local device with stale memory wins a medium puzzle + today's daily
+    const localStats = normalizePlayerStats(
+      {
+        tiers: {
+          ...createEmptyPlayerStats().tiers,
+          easy: {
+            completedCount: 3,
+            bestTimeSec: 90,
+            totalTimeSec: 400,
+            mistakeFreeCount: 2,
+            noHintCount: 3,
+          },
+          medium: {
+            completedCount: 1,
+            bestTimeSec: 180,
+            totalTimeSec: 180,
+            mistakeFreeCount: 1,
+            noHintCount: 1,
+          },
+        },
+        daily: {
+          completedDates: ['2026-12-13'],
+          currentStreak: 1,
+          bestStreak: 1,
+          totalCompleted: 1,
+        },
+      },
+      '2026-12-13',
+    );
+
+    const persisted = await saveMergedStats(storage, localStats, '2026-12-13');
+    expect(persisted.tiers.easy.completedCount).toBe(5);
+    expect(persisted.tiers.easy.bestTimeSec).toBe(70);
+    expect(persisted.tiers.medium.completedCount).toBe(1);
+    expect(persisted.daily.completedDates).toEqual(['2026-12-12', '2026-12-13']);
+    expect(persisted.daily.currentStreak).toBe(2);
+    expect(arePlayerStatsEqual(persisted, await loadStats(storage, '2026-12-13'))).toBe(true);
+    expect(arePlayerStatsEqual(persisted, localStats)).toBe(false);
   });
 });

@@ -11,8 +11,9 @@ import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
-  isThemeMode,
+  mergePlayerStats,
   normalizePlayerStats,
+  parseGameSettings,
   type ErrorCheckMode,
   type GameSettings,
   type GameState,
@@ -268,17 +269,30 @@ export async function saveSettings(storage: StorageAdapter, settings: GameSettin
 }
 
 export async function loadSettings(storage: StorageAdapter): Promise<GameSettings> {
-  const raw = await storage.get<Partial<GameSettings>>(KEY_SETTINGS);
-  if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
-  return {
-    theme: isThemeMode(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme,
-    inputMode: raw.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
-    errorMode: raw.errorMode === 'solution' ? 'solution' : 'conflict',
-  };
+  const raw = await storage.get<unknown>(KEY_SETTINGS);
+  return parseGameSettings(raw) ?? DEFAULT_SETTINGS;
 }
 
 export async function saveStats(storage: StorageAdapter, stats: PlayerStats): Promise<void> {
   await storage.set(KEY_STATS, stats);
+}
+
+/**
+ * Reads latest persisted stats, merges idempotently with `stats`, and writes back.
+ * Prevents an open tab/sidepanel with stale memory state from overwriting newer synced wins.
+ */
+export async function saveMergedStats(
+  storage: StorageAdapter,
+  stats: PlayerStats,
+  todayDateKey: string = getLocalDateKey(),
+): Promise<PlayerStats> {
+  const latestRaw = await storage.get<Partial<PlayerStats>>(KEY_STATS);
+  const merged =
+    latestRaw && typeof latestRaw === 'object' && !Array.isArray(latestRaw)
+      ? mergePlayerStats(normalizePlayerStats(latestRaw, todayDateKey), stats, todayDateKey)
+      : normalizePlayerStats(stats, todayDateKey);
+  await storage.set(KEY_STATS, merged);
+  return merged;
 }
 
 export async function loadStats(

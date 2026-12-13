@@ -3,16 +3,14 @@ import type { DifficultyTier } from '../../core/types.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
-  DEFAULT_SETTINGS,
-  createEmptyPlayerStats,
-  isThemeMode,
+  mergePlayerStats,
   normalizePlayerStats,
+  parseGameSettings,
   type GameSettings,
   type PlayedIndexMap,
   type PlayerStats,
-  type TierStats,
 } from './game-store.ts';
-import { savePlayedProgress, saveSettings, saveStats } from './persistence.ts';
+import { saveMergedStats, savePlayedProgress, saveSettings } from './persistence.ts';
 import {
   createEmptyCycles,
   decodePlayedProgress,
@@ -54,19 +52,7 @@ export interface ApplyBackupResult {
   readonly totalPlayedCount: number;
 }
 
-function normalizeSettings(raw: unknown): GameSettings | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Partial<GameSettings>;
-  const hasAnyValidField =
-    obj.theme !== undefined || obj.inputMode !== undefined || obj.errorMode !== undefined;
-  if (!hasAnyValidField) return null;
-
-  return {
-    theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
-    inputMode: obj.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
-    errorMode: obj.errorMode === 'solution' ? 'solution' : 'conflict',
-  };
-}
+export { mergePlayerStats };
 
 function parseLegacyPlayedObject(raw: unknown): PlayedProgress | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -160,7 +146,7 @@ export function parseProgressBackup(
     };
   }
 
-  const settings = normalizeSettings(data.settings);
+  const settings = parseGameSettings(data.settings);
   if (!settings) {
     return { ok: false, error: '备份文件缺少有效的偏好设置（settings）。' };
   }
@@ -189,55 +175,6 @@ export function parseProgressBackup(
   };
 }
 
-function mergeBestTime(a: number | null, b: number | null): number | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return Math.min(a, b);
-}
-
-/**
- * Idempotently merges two PlayerStats snapshots:
- * - Per tier: takes max counters and minimum non-null bestTimeSec (so re-importing the same backup never double-counts)
- * - Daily: takes the sorted union of completedDates and recomputes streaks
- */
-export function mergePlayerStats(
-  current: PlayerStats,
-  incoming: PlayerStats,
-  todayDateKey: string = getLocalDateKey(),
-): PlayerStats {
-  const base = createEmptyPlayerStats();
-  const tiers = { ...base.tiers };
-
-  for (const tier of DIFFICULTY_TIERS) {
-    const a: TierStats = current.tiers[tier];
-    const b: TierStats = incoming.tiers[tier];
-    tiers[tier] = {
-      completedCount: Math.max(a.completedCount, b.completedCount),
-      bestTimeSec: mergeBestTime(a.bestTimeSec, b.bestTimeSec),
-      totalTimeSec: Math.max(a.totalTimeSec, b.totalTimeSec),
-      mistakeFreeCount: Math.max(a.mistakeFreeCount, b.mistakeFreeCount),
-      noHintCount: Math.max(a.noHintCount, b.noHintCount),
-    };
-  }
-
-  const completedDates = Array.from(
-    new Set([...current.daily.completedDates, ...incoming.daily.completedDates]),
-  );
-
-  return normalizePlayerStats(
-    {
-      tiers,
-      daily: {
-        completedDates,
-        currentStreak: 0,
-        bestStreak: Math.max(current.daily.bestStreak, incoming.daily.bestStreak),
-        totalCompleted: completedDates.length,
-      },
-    },
-    todayDateKey,
-  );
-}
-
 export function countTotalPlayedPuzzles(progress: PlayedProgress): number {
   let total = 0;
   for (const tier of DIFFICULTY_TIERS) {
@@ -255,16 +192,16 @@ export async function applyProgressBackup(
   backup: ParsedProgressBackup,
   todayDateKey: string = getLocalDateKey(),
 ): Promise<ApplyBackupResult> {
-  const mergedStats = mergePlayerStats(current.stats, backup.stats, todayDateKey);
+  const mergedStatsLocal = mergePlayerStats(current.stats, backup.stats, todayDateKey);
   const mergedPlayedLocal = mergePlayedProgress(current.played, backup.played);
 
   await saveSettings(storage, backup.settings);
-  await saveStats(storage, mergedStats);
+  const persistedStats = await saveMergedStats(storage, mergedStatsLocal, todayDateKey);
   const persistedPlayed = await savePlayedProgress(storage, mergedPlayedLocal);
 
   return {
     settings: backup.settings,
-    stats: mergedStats,
+    stats: persistedStats,
     played: persistedPlayed,
     totalPlayedCount: countTotalPlayedPuzzles(persistedPlayed),
   };
