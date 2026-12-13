@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { formatDailyIssueTag } from '../packs/daily.ts';
 import type { GameState, PlayerStats } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
@@ -64,30 +65,42 @@ export function WinPanel({
   }
 
   const isDaily = game.source.kind === 'daily';
+  const isClue17 = game.source.tier === 'clue17';
   const tierLabel = TIER_LABELS[game.source.tier].zh;
-  const title = isDaily
-    ? `每日挑战已完成 · ${tierLabel}`
-    : `${tierLabel} #${game.source.puzzleIndex + 1} 通关`;
+  const title =
+    game.source.kind === 'daily'
+      ? `${formatDailyIssueTag(game.source.dateKey)} 已完成 · ${tierLabel}`
+      : `${tierLabel} #${game.source.puzzleIndex + 1} 通关`;
   const nextLabel = isDaily ? `开始${tierLabel}新局` : '下一题';
   const isCleanSolve = game.mistakes === 0 && game.hintsUsed === 0;
 
   return (
-    <section className={styles.panel} aria-label="通关结算" role="region">
+    <section
+      className={`${styles.panel} ${isClue17 ? styles.panelClue17 : ''}`}
+      aria-label="通关结算"
+      role="region"
+    >
       <div className={styles.headerRow}>
         <div className={styles.titleGroup}>
-          <span className={styles.checkBadge} aria-hidden="true">
-            <CheckIcon size={13} />
+          <span
+            className={`${styles.checkBadge} ${isClue17 ? styles.checkBadgeClue17 : ''}`}
+            aria-hidden="true"
+          >
+            {isClue17 ? '17' : <CheckIcon size={13} />}
           </span>
           <h2 className={styles.title}>{title}</h2>
         </div>
 
-        {isNewBest ? (
-          <span className={styles.bestBadge}>
-            <StarIcon size={11} />
-            <span>新纪录</span>
-          </span>
-        ) : isCleanSolve ? (
-          <span className={styles.cleanBadge}>零失误</span>
+        {isNewBest || isCleanSolve ? (
+          <div className={styles.badgeGroup}>
+            {isNewBest ? (
+              <span className={styles.bestBadge}>
+                <StarIcon size={11} />
+                <span>新纪录</span>
+              </span>
+            ) : null}
+            {isCleanSolve ? <span className={styles.cleanBadge}>零失误</span> : null}
+          </div>
         ) : null}
       </div>
 
@@ -117,7 +130,7 @@ export function WinPanel({
         <button
           ref={nextBtnRef}
           type="button"
-          className={styles.primaryBtn}
+          className={`${styles.primaryBtn} ${isClue17 ? styles.primaryBtnClue17 : ''}`}
           onClick={onNextPuzzle}
           disabled={loading}
         >

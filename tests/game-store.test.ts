@@ -735,14 +735,19 @@ describe('game-store', () => {
       isNewBest: false,
       previousBestSec: 292,
       previousAvgSec: 452, // 01:18 slower than 374s
+      previousStreak: 5,
+      isFirstDailyWinToday: false,
+      isFirstClue17Win: false,
+      previousTotalWins: 11,
     });
+    expect(cleanSummary.tier).toBe('highlight');
     expect(cleanSummary.headline).toBe('完美手推！');
     expect(cleanSummary.subtitle).toContain('进阶 #12');
     expect(cleanSummary.subtitle).toContain('L3 区块排除');
     expect(cleanSummary.nextLabel).toBe('下一题');
     expect(cleanSummary.chips).toEqual([
       { tone: 'gold', text: '比本难度平均快 01:18' },
-      { tone: 'green', text: '进阶第 12 胜' },
+      { tone: 'green', text: '零失误 · 无提示' },
     ]);
 
     // New personal best breaking previous record
@@ -751,10 +756,15 @@ describe('game-store', () => {
       isNewBest: true,
       previousBestSec: 292,
       previousAvgSec: 452,
+      previousStreak: 5,
+      isFirstDailyWinToday: false,
+      isFirstClue17Win: false,
+      previousTotalWins: 11,
     });
+    expect(recordSummary.tier).toBe('highlight');
     expect(recordSummary.headline).toBe('刷新最快纪录！');
     expect(recordSummary.chips).toEqual([
-      { tone: 'gold', text: '突破原纪录 04:52' },
+      { tone: 'gold', text: '新纪录 · 快 44 秒' },
       { tone: 'green', text: '零失误 · 无提示' },
     ]);
 
@@ -768,13 +778,17 @@ describe('game-store', () => {
       isNewBest: false,
       previousBestSec: 292,
       previousAvgSec: 452,
+      previousStreak: 4,
+      isFirstDailyWinToday: true,
+      isFirstClue17Win: false,
+      previousTotalWins: 11,
     });
+    expect(dailySummary.tier).toBe('highlight');
     expect(dailySummary.headline).toBe('今日打卡完成！');
+    expect(dailySummary.subtitle).toContain('每日 #13 · 进阶');
     expect(dailySummary.nextLabel).toBe('开始进阶新局');
-    expect(dailySummary.chips).toEqual([
-      { tone: 'gold', text: '当前连胜 5 天' },
-      { tone: 'green', text: '历史最佳 12 天' },
-    ]);
+    expect(dailySummary.streakFlip).toEqual({ from: 4, to: 5 });
+    expect(dailySummary.chips).toEqual([{ tone: 'green', text: '进阶第 12 胜' }]);
   });
 
   it('guards logical hints against non-conflicting wrong entries while preserving contradiction reporting', () => {

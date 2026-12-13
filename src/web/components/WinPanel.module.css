@@ -25,7 +25,16 @@
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   box-shadow: var(--shadow-sm);
-  animation: winPanelEnter 0.22s ease-out;
+}
+
+.panelClue17 {
+  border-color: var(--win-clue17-card-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: winPanelEnter 0.22s ease-out;
+  }
 }
 
 @keyframes winPanelEnter {
@@ -63,6 +72,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.checkBadgeClue17 {
+  background: var(--win-clue17-emblem-bg);
+  color: var(--win-clue17-emblem-text);
+}
+
+.badgeGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -165,6 +188,15 @@
   background: var(--accent-hover);
 }
 
+.primaryBtnClue17 {
+  background: var(--win-clue17-btn-bg);
+  color: var(--win-clue17-btn-text);
+}
+
+.primaryBtnClue17:hover:not(:disabled) {
+  background: var(--win-clue17-btn-hover);
+}
+
 .primaryBtn:active:not(:disabled) {
   transform: translateY(1px);
 }
@@ -200,28 +232,4 @@
 .secondaryBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .compactPanel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.compactNote {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.panel {
-    animation: none;
-  }
 }

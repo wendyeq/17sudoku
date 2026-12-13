@@ -89,6 +89,27 @@
   --win-card-bg: light-dark(rgba(250, 247, 238, 0.96), rgba(24, 32, 46, 0.96));
   --win-ripple-bg: light-dark(rgba(39, 110, 87, 0.22), rgba(91, 164, 255, 0.28));
   --win-ripple-ring: light-dark(rgba(212, 155, 42, 0.55), rgba(245, 190, 74, 0.65));
+  --unit-pulse-bg: light-dark(rgba(39, 110, 87, 0.24), rgba(91, 164, 255, 0.28));
+  --unit-pulse-ring: light-dark(rgba(39, 110, 87, 0.42), rgba(155, 200, 255, 0.48));
+  --win-clue17-card-bg: light-dark(
+    linear-gradient(180deg, #fffaf0 0%, #f9efd6 100%),
+    linear-gradient(180deg, #272116 0%, #1c1810 100%)
+  );
+  --win-clue17-card-border: light-dark(rgba(180, 128, 22, 0.56), rgba(245, 190, 74, 0.54));
+  --win-clue17-card-shadow: light-dark(
+    0 12px 26px rgba(146, 96, 12, 0.18),
+    0 12px 30px rgba(0, 0, 0, 0.52)
+  );
+  --win-clue17-emblem-bg: light-dark(
+    linear-gradient(145deg, #fde68a, #d99b26),
+    linear-gradient(145deg, #f5be4a, #a16207)
+  );
+  --win-clue17-emblem-text: #4a2700;
+  --win-clue17-emblem-glow: light-dark(rgba(217, 155, 38, 0.22), rgba(245, 190, 74, 0.24));
+  --win-clue17-btn-bg: light-dark(#b47812, #d99b26);
+  --win-clue17-btn-hover: light-dark(#9a650d, #eab23b);
+  --win-clue17-btn-text: light-dark(#fffaf0, #1a1204);
+  --cal-today-ring: light-dark(#b47812, #f5be4a);
 
   --pause-overlay-bg: light-dark(rgba(244, 239, 226, 0.97), rgba(18, 24, 35, 0.97));
   --backdrop-bg: light-dark(rgba(42, 39, 31, 0.45), rgba(3, 7, 18, 0.68));
@@ -171,6 +192,18 @@
   --win-card-bg: rgba(255, 255, 255, 0.97);
   --win-ripple-bg: rgba(29, 95, 209, 0.18);
   --win-ripple-ring: rgba(217, 155, 24, 0.55);
+  --unit-pulse-bg: rgba(29, 95, 209, 0.2);
+  --unit-pulse-ring: rgba(29, 95, 209, 0.38);
+  --win-clue17-card-bg: linear-gradient(180deg, #fffdf5 0%, #fef3d4 100%);
+  --win-clue17-card-border: rgba(180, 128, 22, 0.52);
+  --win-clue17-card-shadow: 0 12px 26px rgba(146, 96, 12, 0.16);
+  --win-clue17-emblem-bg: linear-gradient(145deg, #fde68a, #d99b26);
+  --win-clue17-emblem-text: #4a2700;
+  --win-clue17-emblem-glow: rgba(217, 155, 38, 0.22);
+  --win-clue17-btn-bg: #b47812;
+  --win-clue17-btn-hover: #9a650d;
+  --win-clue17-btn-text: #fffaf0;
+  --cal-today-ring: #b47812;
 
   --pause-overlay-bg: rgba(248, 248, 245, 0.96);
   --backdrop-bg: rgba(15, 23, 42, 0.45);

@@ -10,7 +10,10 @@ import {
 } from '../src/core/index.ts';
 import type { DifficultyTier } from '../src/core/types.ts';
 import {
+  DAILY_EPOCH_DATE_KEY,
   buildDailyEntry,
+  formatDailyIssueTag,
+  getDailyIssueNumber,
   getLocalDateKey,
   getPreviousDateKey,
   hashDateKey,
@@ -40,6 +43,18 @@ describe('daily challenge & pack loader', () => {
     expect(getPreviousDateKey('2026-01-01')).toBe('2025-12-31');
     expect(getPreviousDateKey('2024-03-01')).toBe('2024-02-29');
     expect(getPreviousDateKey('2026-03-01')).toBe('2026-02-28');
+  });
+
+  it('computes 1-based daily issue numbers from epoch and falls back cleanly for pre-epoch or invalid dates', () => {
+    expect(DAILY_EPOCH_DATE_KEY).toBe('2026-12-01');
+    expect(getDailyIssueNumber('2026-12-01')).toBe(1);
+    expect(getDailyIssueNumber('2026-12-13')).toBe(13);
+    expect(getDailyIssueNumber('2027-01-01')).toBe(32);
+    expect(getDailyIssueNumber('2026-11-30')).toBeNull();
+    expect(getDailyIssueNumber('2026-02-30')).toBeNull();
+
+    expect(formatDailyIssueTag('2026-12-13')).toBe('每日 #13');
+    expect(formatDailyIssueTag('2026-11-30')).toBe('每日 2026-11-30');
   });
 
   it('produces identical daily selection and transformed puzzle for the same local date', () => {

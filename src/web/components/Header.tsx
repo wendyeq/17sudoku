@@ -1,5 +1,6 @@
 import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from '../../core/index.ts';
 import type { DifficultyTier } from '../../core/types.ts';
+import { formatDailyIssueTag } from '../packs/daily.ts';
 import type { GameState, ResolvedTheme, ThemeMode } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
@@ -52,7 +53,7 @@ export function Header({
   const maxLevel = game ? TECHNIQUE_INFO[game.entry.maxTech].level : null;
   const puzzleTag = game
     ? game.source.kind === 'daily'
-      ? `每日 ${game.source.dateKey} · ${TIER_LABELS[game.source.tier].shortZh}`
+      ? `${formatDailyIssueTag(game.source.dateKey)} · ${TIER_LABELS[game.source.tier].shortZh}`
       : `#${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
     : '加载中…';
 
@@ -169,7 +170,12 @@ export function Header({
 
       <div className={styles.metaBar}>
         <div className={styles.metaLeft}>
-          <span className={styles.puzzleBadge}>{puzzleTag}</span>
+          <span
+            className={`${styles.puzzleBadge} ${isDaily ? styles.puzzleBadgeDaily : ''}`}
+            title={game?.source.kind === 'daily' ? `每日挑战 ${game.source.dateKey}` : undefined}
+          >
+            {puzzleTag}
+          </span>
           {game ? (
             <span className={styles.modeTag}>
               {game.errorMode === 'solution' ? `失误 ${game.mistakes}` : '仅标冲突'}

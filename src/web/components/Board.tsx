@@ -10,6 +10,7 @@ import {
 } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
 import { getErrorCells, type ActiveHint, type GameState } from '../state/game-store.ts';
+import type { PauseTip } from '../utils/pause-tips.ts';
 import styles from './Board.module.css';
 import { PauseIcon } from './Icons.tsx';
 
@@ -17,6 +18,9 @@ export interface BoardProps {
   readonly game: GameState;
   readonly celebrateWin?: boolean;
   readonly winOriginCell?: number | null;
+  readonly pulseCells?: ReadonlyMap<number, number>;
+  readonly pulseSeq?: number;
+  readonly pauseTip?: PauseTip | null;
   readonly winOverlay?: ReactNode;
   readonly onCellTap: (cell: number) => void;
   readonly onResume: () => void;
@@ -89,6 +93,9 @@ export function Board({
   game,
   celebrateWin = false,
   winOriginCell = null,
+  pulseCells,
+  pulseSeq = 0,
+  pauseTip = null,
   winOverlay = null,
   onCellTap,
   onResume,
@@ -169,6 +176,9 @@ export function Board({
               if (isError || isAlert) classNames.push(styles.error);
               const showWinPulse = celebrateWin && isWon && game.selectedCell === null;
               if (showWinPulse) classNames.push(styles.winPulse);
+              const unitPulseDelay = !isWon && !game.isPaused ? pulseCells?.get(cell) : undefined;
+              const showUnitPulse = unitPulseDelay !== undefined;
+              if (showUnitPulse) classNames.push(styles.unitPulse);
 
               const cellStyle = showWinPulse
                 ? ({
@@ -207,6 +217,14 @@ export function Board({
                   style={cellStyle}
                   onClick={() => onCellTap(cell)}
                 >
+                  {showUnitPulse ? (
+                    <span
+                      key={pulseSeq}
+                      className={styles.unitPulseSheen}
+                      style={{ '--pulse-delay': `${unitPulseDelay}ms` } as CSSProperties}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   {game.isPaused ? null : value !== 0 ? (
                     <span className={isGiven ? styles.givenDigit : styles.userDigit}>
                       {value}
@@ -252,6 +270,12 @@ export function Board({
             <button type="button" className={styles.resumeBtn} onClick={onResume}>
               继续游戏
             </button>
+            {pauseTip ? (
+              <aside className={styles.pauseTip} aria-label="数独小书签">
+                <span className={styles.pauseTipTag}>{pauseTip.tag}</span>
+                <p className={styles.pauseTipText}>{pauseTip.text}</p>
+              </aside>
+            ) : null}
           </div>
         </div>
       ) : (

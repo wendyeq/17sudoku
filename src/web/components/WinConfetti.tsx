@@ -1,11 +1,29 @@
 import { useEffect, useRef } from 'react';
 import type { ResolvedTheme } from '../state/game-store.ts';
+import type { WinTier } from '../utils/win-summary.ts';
 import styles from './WinConfetti.module.css';
 
 export interface WinConfettiProps {
   readonly burstKey: number;
   readonly theme: ResolvedTheme;
+  readonly tier?: WinTier;
 }
+
+const CONFETTI_PRESETS: Readonly<
+  Record<WinTier, { readonly count: number; readonly durationMs: number }>
+> = {
+  standard: { count: 24, durationMs: 1050 },
+  highlight: { count: 48, durationMs: 1550 },
+  clue17: { count: 64, durationMs: 1850 },
+};
+
+const CLUE17_PALETTE: readonly string[] = [
+  '#d89b2b',
+  '#f5be4a',
+  '#fde07a',
+  '#b47812',
+  '#fff1c1',
+];
 
 const PALETTES: Readonly<Record<ResolvedTheme, readonly string[]>> = {
   eyecare: ['#276e57', '#d89b2b', '#4d9b7c', '#c96b4b', '#8778b8'],
@@ -26,7 +44,7 @@ interface Particle {
   readonly shape: 0 | 1 | 2;
 }
 
-export function WinConfetti({ burstKey, theme }: WinConfettiProps) {
+export function WinConfetti({ burstKey, theme, tier = 'highlight' }: WinConfettiProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -55,10 +73,12 @@ export function WinConfetti({ burstKey, theme }: WinConfettiProps) {
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const palette = PALETTES[theme];
-    const particles: Particle[] = Array.from({ length: 48 }, (_, i) => {
+    const preset = CONFETTI_PRESETS[tier];
+    const palette = tier === 'clue17' ? CLUE17_PALETTE : PALETTES[theme];
+    const count = preset.count;
+    const particles: Particle[] = Array.from({ length: count }, (_, i) => {
       const leftSide = i % 2 === 0;
-      const spread = (i / 48 - 0.5) * 1.45 + Math.sin(i * 13.7) * 0.22;
+      const spread = (i / count - 0.5) * 1.45 + Math.sin(i * 13.7) * 0.22;
       const angle = -Math.PI / 2 + spread;
       const speed = 3.8 + (i % 7) * 0.75;
       return {
@@ -79,7 +99,7 @@ export function WinConfetti({ burstKey, theme }: WinConfettiProps) {
 
     let rafId = 0;
     const start = performance.now();
-    const durationMs = 1550;
+    const durationMs = preset.durationMs;
 
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
@@ -129,7 +149,7 @@ export function WinConfetti({ burstKey, theme }: WinConfettiProps) {
       window.cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, width, height);
     };
-  }, [burstKey, theme]);
+  }, [burstKey, theme, tier]);
 
   if (burstKey <= 0) return null;
   return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />;

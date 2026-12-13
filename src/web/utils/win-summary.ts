@@ -1,7 +1,11 @@
 import { TECHNIQUE_INFO } from '../../core/index.ts';
+import { formatDailyIssueTag } from '../packs/daily.ts';
 import type { GameState, PlayerStats } from '../state/game-store.ts';
 import { TECHNIQUE_LABELS, TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from './format.ts';
+import { getTotalWins, isStreakMilestone, isTotalWinMilestone } from './milestones.ts';
+
+export type WinTier = 'standard' | 'highlight' | 'clue17';
 
 export interface WinInsightChip {
   readonly tone: 'gold' | 'green';
@@ -13,13 +17,19 @@ export interface WinContext {
   readonly previousBestSec: number | null;
   readonly previousAvgSec: number | null;
   readonly originCell: number | null;
+  readonly previousStreak: number;
+  readonly isFirstDailyWinToday: boolean;
+  readonly isFirstClue17Win: boolean;
+  readonly previousTotalWins?: number;
 }
 
 export interface WinSummary {
+  readonly tier: WinTier;
   readonly headline: string;
   readonly subtitle: string;
   readonly nextLabel: string;
   readonly chips: readonly WinInsightChip[];
+  readonly streakFlip: { readonly from: number; readonly to: number } | null;
 }
 
 export function findWinOriginCell(game: GameState): number | null {
@@ -34,102 +44,166 @@ export function findWinOriginCell(game: GameState): number | null {
   return game.selectedCell;
 }
 
+function formatDeltaSeconds(diffSec: number): string {
+  if (diffSec < 60) {
+    return `${diffSec} 秒`;
+  }
+  return formatDuration(diffSec);
+}
+
 export function buildWinSummary(
   game: GameState,
   stats: PlayerStats,
-  ctx: Pick<WinContext, 'isNewBest' | 'previousBestSec' | 'previousAvgSec'>,
+  ctx: Pick<
+    WinContext,
+    | 'isNewBest'
+    | 'previousBestSec'
+    | 'previousAvgSec'
+    | 'previousStreak'
+    | 'isFirstDailyWinToday'
+    | 'isFirstClue17Win'
+    | 'previousTotalWins'
+  >,
 ): WinSummary {
   const isDaily = game.source.kind === 'daily';
+  const isClue17 = game.source.tier === 'clue17';
   const tierLabel = TIER_LABELS[game.source.tier].zh;
   const tierStats = stats.tiers[game.source.tier];
   const isCleanSolve = game.mistakes === 0 && game.hintsUsed === 0;
+  const totalWins = getTotalWins(stats);
 
   const techMeta = TECHNIQUE_INFO[game.entry.maxTech];
   const techLocale = TECHNIQUE_LABELS[game.entry.maxTech];
-  const techTag = techMeta.level === 99 ? `G ${techLocale.zh}` : `L${techMeta.level} ${techLocale.zh}`;
+  const techTag =
+    techMeta.level === 99 ? `G ${techLocale.zh}` : `L${techMeta.level} ${techLocale.zh}`;
 
-  let headline = '恭喜通关！';
-  if (ctx.isNewBest) {
-    headline = '刷新最快纪录！';
-  } else if (isDaily) {
-    headline = '今日打卡完成！';
-  } else if (game.source.tier === 'clue17') {
-    headline = '攻克 17 提示！';
-  } else if (isCleanSolve) {
-    headline = '完美手推！';
+  const streakFlip =
+    isDaily &&
+    ctx.isFirstDailyWinToday &&
+    stats.daily.currentStreak > ctx.previousStreak
+      ? { from: ctx.previousStreak, to: stats.daily.currentStreak }
+      : null;
+
+  const hitStreakMilestone = streakFlip !== null && isStreakMilestone(streakFlip.to);
+  const totalWinsIncreased =
+    ctx.previousTotalWins !== undefined
+      ? totalWins > ctx.previousTotalWins
+      : isDaily
+        ? ctx.isFirstDailyWinToday
+        : true;
+  const hitTotalWinMilestone =
+    totalWinsIncreased && isTotalWinMilestone(totalWins) && tierStats.completedCount > 0;
+
+  // 1. Determine celebration tier
+  let tier: WinTier = 'standard';
+  if (isClue17) {
+    tier = 'clue17';
+  } else if (
+    isDaily ||
+    ctx.isNewBest ||
+    isCleanSolve ||
+    game.source.tier === 'hard' ||
+    hitStreakMilestone ||
+    hitTotalWinMilestone
+  ) {
+    tier = 'highlight';
   }
 
-  const subtitle = isDaily
-    ? `每日挑战 · 最高逻辑 ${techTag}`
-    : `${tierLabel} #${game.source.puzzleIndex + 1} · 最高逻辑 ${techTag}`;
+  // 2. Determine headline without letting isNewBest erase Daily or 17-Clue identity
+  let headline: string;
+  if (isClue17) {
+    if (ctx.isFirstClue17Win) {
+      headline = '首次攻克 17 提示！';
+    } else if (isDaily) {
+      headline = '今日 17 提示打卡！';
+    } else {
+      headline = '攻克 17 提示！';
+    }
+  } else if (isDaily) {
+    headline = '今日打卡完成！';
+  } else if (ctx.isNewBest) {
+    headline = '刷新最快纪录！';
+  } else if (isCleanSolve) {
+    headline = '完美手推！';
+  } else {
+    headline = `${tierLabel}通关！`;
+  }
+
+  // 3. Subtitle with daily issue number
+  const subtitle =
+    game.source.kind === 'daily'
+      ? `${formatDailyIssueTag(game.source.dateKey)} · ${tierLabel} · 最高逻辑 ${techTag}`
+      : `${tierLabel} #${game.source.puzzleIndex + 1} · 最高逻辑 ${techTag}`;
 
   const nextLabel = isDaily ? `开始${tierLabel}新局` : '下一题';
 
+  // 4. Simultaneous multi-achievement chips (no mutual exclusion dropping clean solve on daily)
   const chips: WinInsightChip[] = [];
 
-  if (isDaily) {
+  if (ctx.isFirstClue17Win) {
     chips.push({
       tone: 'gold',
-      text: `当前连胜 ${stats.daily.currentStreak} 天`,
+      text: '17 提示征服者',
     });
-    if (ctx.isNewBest && ctx.previousBestSec !== null && ctx.previousBestSec > game.elapsedSec) {
+  }
+
+  if (hitStreakMilestone && streakFlip) {
+    chips.push({
+      tone: 'gold',
+      text: `连胜 ${streakFlip.to} 天里程碑`,
+    });
+  }
+
+  if (hitTotalWinMilestone) {
+    chips.push({
+      tone: 'gold',
+      text: `累计 ${totalWins} 胜里程碑`,
+    });
+  }
+
+  if (ctx.isNewBest) {
+    if (ctx.previousBestSec !== null && ctx.previousBestSec > game.elapsedSec) {
       chips.push({
-        tone: 'green',
-        text: `突破${tierLabel}原纪录 ${formatDuration(ctx.previousBestSec)}`,
+        tone: 'gold',
+        text: `新纪录 · 快 ${formatDeltaSeconds(ctx.previousBestSec - game.elapsedSec)}`,
       });
     } else {
       chips.push({
-        tone: 'green',
-        text: `历史最佳 ${stats.daily.bestStreak} 天`,
+        tone: 'gold',
+        text: isDaily ? `${tierLabel}最快纪录` : '本难度最快纪录',
       });
     }
-  } else {
-    let usedCleanChip = false;
-    if (ctx.isNewBest && ctx.previousBestSec !== null && ctx.previousBestSec > game.elapsedSec) {
-      chips.push({
-        tone: 'gold',
-        text: `突破原纪录 ${formatDuration(ctx.previousBestSec)}`,
-      });
-    } else if (ctx.previousAvgSec !== null && ctx.previousAvgSec - game.elapsedSec >= 5) {
-      chips.push({
-        tone: 'gold',
-        text: `比本难度平均快 ${formatDuration(ctx.previousAvgSec - game.elapsedSec)}`,
-      });
-    } else if (isCleanSolve) {
-      chips.push({
-        tone: 'gold',
-        text: '零失误 · 无提示',
-      });
-      usedCleanChip = true;
-    } else if (ctx.isNewBest) {
-      chips.push({
-        tone: 'gold',
-        text: '本难度最快纪录',
-      });
-    }
+  } else if (
+    !isDaily &&
+    ctx.previousAvgSec !== null &&
+    ctx.previousAvgSec - game.elapsedSec >= 5
+  ) {
+    chips.push({
+      tone: 'gold',
+      text: `比本难度平均快 ${formatDeltaSeconds(ctx.previousAvgSec - game.elapsedSec)}`,
+    });
+  }
 
-    if (ctx.isNewBest && isCleanSolve && !usedCleanChip) {
-      chips.push({
-        tone: 'green',
-        text: '零失误 · 无提示',
-      });
-    } else if (tierStats.completedCount > 0) {
-      chips.push({
-        tone: 'green',
-        text: `${tierLabel}第 ${tierStats.completedCount} 胜`,
-      });
-    } else if (isCleanSolve && !usedCleanChip) {
-      chips.push({
-        tone: 'green',
-        text: '零失误 · 无提示',
-      });
-    }
+  if (isCleanSolve) {
+    chips.push({
+      tone: 'green',
+      text: '零失误 · 无提示',
+    });
+  }
+
+  if (chips.length === 0 && tierStats.completedCount > 0) {
+    chips.push({
+      tone: 'green',
+      text: `${tierLabel}第 ${tierStats.completedCount} 胜`,
+    });
   }
 
   return {
+    tier,
     headline,
     subtitle,
     nextLabel,
     chips,
+    streakFlip,
   };
 }
