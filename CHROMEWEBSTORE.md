@@ -29,22 +29,23 @@ Chinese (Simplified) — with English listing below
 随时打开浏览器侧边栏，零打扰地来一局完全离线、纯逻辑可解的数独。
 
 核心特性
-内置 4,000 道精选数独题库，覆盖「入门」「进阶」「困难」与经典的「17提示」四个难度档位，全部支持断网离线畅玩。
-每天一道固定「每日挑战」，自动记录打卡日期、当前连胜与历史最佳连胜。
-支持「先选格再填数」与「先锁数再连点」两种高效输入方式，随时一键切换，兼顾键鼠与触控习惯。
+内置 4,000 道精选数独题库，覆盖「入门」「进阶」「困难」与经典的「17提示」四个难度档位（每档 1,000 题），全部支持断网离线畅玩，并配有独立的「17 提示殿堂」攻克进度条。
+每天一道固定「每日挑战」（带期号显示），内置可切换月份的打卡月历与「17 天月度印章 / 全勤印章」，自动记录当前连胜、历史最佳连胜与「17」品牌里程碑。
+支持「先选格再填数」与「先锁数再连点」两种高效输入方式（快捷键 M 一键切换），兼顾键鼠与触控习惯。
 贴心候选数笔记功能：可手动记笔记、点击「一键候选」补全全部合法候选数，填数时自动清理同行、同列、同宫的冗余候选数。
-真正教思路的逻辑提示：不仅告诉你下一格填什么，更逐步演示背后的推理步骤（从唯一余数到区块排除、数对、三数组、X-Wing 等），并在棋盘上直观高亮关键区域。
+舒适的对局反馈与仪式感：完成整行、整列、整宫或集齐同数字时触发轻量微光脉冲；通关时按「常规 / 高亮 / 17 提示殿堂」三档呈现水波纹扩散、主题适配彩纸与荣誉浮卡，并可随时切回终盘复盘。
+真正教思路的逻辑提示：不仅告诉你下一格填什么，更逐步演示背后的推理步骤（L1–L10：从唯一余数到区块排除、数对、三数组、X-Wing、XY-Wing、Swordfish 等），并在棋盘上直观高亮关键区域；若盘面已有错填会先提醒修正。
 支持「仅标规则冲突」与「对照终盘即时判错」两种纠错偏好，无限步撤销与重做，默认跟随系统外观在「护眼」「暗黑」间自动切换（也可手动选择「护眼」「暗黑」「亮色」三套主题），并支持 JSON 进度备份导出与无损合并导入。
-切走标签页或收起侧边栏时自动暂停计时并保存进度，回来立刻接着解。
+切走标签页或收起侧边栏时自动暂停计时并隐藏棋盘，同时展示「17 的数学故事」或高阶技巧小书签，回来立刻接着解。
 
 使用方法
 1. 点击浏览器工具栏上的「17」图标，直接展开侧边栏棋盘。
 2. 在顶部选择「入门 / 进阶 / 困难 / 17提示」或点击「每日挑战」开始今日棋局。
-3. 使用键盘方向键与数字键 1–9，或直接点击棋盘与下方数字键盘完成填数与笔记。
-4. 遇到瓶颈时点击「提示一步」查看下一步逻辑推导，或点击「直达落子」推演到下一个可确定的数字。
+3. 使用键盘方向键与数字键 1–9，或直接点击棋盘与下方数字键盘完成填数与笔记（支持 N 笔记、M 切换输入模式、P 暂停）。
+4. 遇到瓶颈时按 H「提示一步」或 Shift+H「直达落子」查看逻辑推导，按 Enter 直接应用当前提示。
 
 隐私与离线承诺
-本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的当前棋局进度仅保存在本地，主题偏好、通关统计与已做题号记录（压缩位图）可随浏览器账号在你的设备间同步。
+本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的当前棋局进度仅保存在本地，主题偏好、通关统计、已做题号与 17 提示攻克记录（压缩位图）可随浏览器账号在你的设备间同步。
 
 在线试玩
 安装前可先在网页版试玩：https://wendyeq.github.io/17sudoku/（网页试玩版与 Chrome 扩展数据相互独立，不会自动同步；如需迁移进度，可在设置中使用 JSON 导出与无损合并导入）。
@@ -61,22 +62,23 @@ Offline pure-logic Sudoku in your side panel: 4,000 puzzles across 4 tiers inclu
 Open a distraction-free, pure-logic Sudoku board right beside any webpage—completely offline and ready whenever you need a quick mental break.
 
 Key Features
-4,000 curated puzzles built right in across four tiers—Easy, Medium, Hard, and classic 17-Clue puzzles—playable anytime without an internet connection.
-A fresh Daily Challenge every day with automatic streak tracking, completion history, and per-tier best/average times.
-Two fast input styles: Cell-First (pick a square, then enter a digit) and Digit-First (lock a digit to tap multiple squares rapidly), plus full keyboard navigation and shortcuts.
-Smart pencil marks: toggle notes manually, auto-fill all valid candidates in one click, and let filled digits automatically clear conflicting peer notes.
-Step-by-step logical hints that explain the actual deduction behind each move—highlighting focus cells, eliminations, and placements instead of just spoiling an answer.
+4,000 curated puzzles built right in across four tiers—Easy, Medium, Hard, and classic 17-Clue puzzles (1,000 each)—playable anytime without an internet connection, with a dedicated "17-Clue Hall" progress tracker.
+A fresh Daily Challenge every day with issue numbering, an interactive monthly check-in calendar featuring 17-day & full-month stamps, streak tracking, per-tier best/average times, and 17-themed milestone cards.
+Two fast input styles: Cell-First (pick a square, then enter a digit) and Digit-First (lock a digit to tap multiple squares rapidly), switchable anytime with M, plus full keyboard navigation and shortcuts.
+Smart pencil marks: toggle notes manually (N), auto-fill all valid candidates in one click, and let filled digits automatically clear conflicting peer notes.
+Tactile board feedback & tiered victory celebrations: subtle completion sweep pulses when finishing a row, column, box, or all 9 instances of a digit; 3-tier win celebrations with board ripple, theme-aware confetti (including gold foil for 17-Clue wins), honor overlay with streak flip, and one-click board review.
+Step-by-step logical hints (L1–L10) that explain the actual deduction behind each move—highlighting focus cells, eliminations, and placements—with wrong-entry pre-checks before hinting so you never get misled.
 Choose between Conflict-Only highlighting or Instant Mistake Check, with full undo/redo, lossless JSON progress export/import, and automatic system theme switching across Warm Eye-Care, Dark, and Light themes.
-Auto-pause and instant progress saving whenever you switch tabs or close the side panel, so you never lose your board or inflate your timer.
+Auto-pause and instant progress saving whenever you switch tabs or close the side panel, showing rotating Sudoku 17-clue lore & technique bookmarks while paused.
 
 How to Use
 1. Click the "17" icon in your browser toolbar to open the Sudoku side panel.
 2. Pick Easy, Medium, Hard, 17-Clue, or click Daily Challenge for today's puzzle.
-3. Play with mouse clicks or keyboard arrows and number keys (1–9), toggle Notes (N), or undo/redo anytime.
-4. Stuck on a tough grid? Click Step Hint (H) to walk through the next logical deduction, or Placement Hint (Shift+H) to jump straight to the next certain digit.
+3. Play with mouse clicks or keyboard arrows and number keys (1–9), toggle Notes (N), switch input mode (M), pause (P), or undo/redo anytime.
+4. Stuck on a tough grid? Click Step Hint (H) to walk through the next logical deduction, Placement Hint (Shift+H) for the next certain digit, and Enter to apply.
 
 Privacy & Offline First
-Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences, completion stats, and a compact played-puzzle bitset can sync across your own signed-in Chrome browsers.
+Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences, completion stats, and compact played/17-clue solved puzzle bitsets can sync across your own signed-in Chrome browsers.
 
 Online Try-Out Demo
 Try the puzzle engine directly in your browser before installing: https://wendyeq.github.io/17sudoku/ (Note: web demo storage is separate and does not automatically sync with the Chrome extension; you can manually transfer progress via JSON export/import in Settings.)
@@ -116,7 +118,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 | Permission | Type | 中文白话说明 | Plain-English Justification (for CWS Dashboard) |
 |------------|------|--------------|--------------------------------------------------|
 | `sidePanel` | `permissions` | 用于在浏览器右侧边栏中打开并展示数独棋盘界面，让用户点击工具栏图标即可随时开始或收起游戏，而不影响当前浏览的网页。 | Displays the Sudoku game board inside Chrome's built-in side panel when the user clicks the extension toolbar icon, allowing side-by-side play without altering or leaving the current webpage. |
-| `storage` | `permissions` | 用于保存用户当前的数独残局进度、已玩题目记录、主题/输入模式偏好以及每日挑战与通关统计，确保关闭侧边栏或重启浏览器后进度不丢失，并在用户登录的设备间同步轻量偏好、通关统计与已做题号位图。 | Saves the user's in-progress puzzle state, played puzzle history, theme/input preferences, and completion/streak statistics so progress persists across browser sessions and lightweight settings, stats, and a compact played-puzzle bitset stay synced across the user's own devices. |
+| `storage` | `permissions` | 用于保存用户当前的数独残局进度、已玩与 17 提示攻克记录、主题/输入模式偏好以及每日挑战与通关统计，确保关闭侧边栏或重启浏览器后进度不丢失，并在用户登录的设备间同步轻量偏好、通关统计与压缩位图。 | Saves the user's in-progress puzzle state, played and 17-clue solved puzzle records, theme/input preferences, and completion/streak statistics so progress persists across browser sessions and lightweight settings, stats, and compact bitsets stay synced across the user's own devices. |
 
 - **`host_permissions`**: 无（None）— 不访问、不读取、不修改任何网站内容。
 - **`content_scripts`**: 无（None）— 不向任何网页注入脚本或样式。
@@ -132,7 +134,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 
 - 本扩展**不收集、不上传、不向开发者或任何第三方传输**任何个人身份信息、网页内容、浏览历史、点击行为或使用遥测数据。
 - 扩展内无任何外部网络请求、无分析 SDK、无广告脚本。
-- **关于浏览器同步的透明说明**：当用户在 Chrome 中登录账号并开启同步功能时，本扩展会将轻量的外观偏好（主题、输入模式、纠错模式）、数独通关统计（通关局数、最佳用时、每日打卡日期）以及压缩后的已做题号位图（不含具体作答内容，满载约 760 字节）交由 Chrome 内置的浏览器同步机制在用户自己的设备间同步；正在进行的棋局快照仅保存在本机本地存储中。上述数据仅存在于用户本机与用户自己的 Chrome 同步空间，开发者无法访问、查看或收集。
+- **关于浏览器同步的透明说明**：当用户在 Chrome 中登录账号并开启同步功能时，本扩展会将轻量的外观偏好（主题、输入模式、纠错模式）、数独通关统计（通关局数、最佳用时、每日打卡日期）以及压缩后的已做题号与 17 提示攻克位图（不含具体作答内容，合计不足 1 KB）交由 Chrome 内置的浏览器同步机制在用户自己的设备间同步；正在进行的棋局快照仅保存在本机本地存储中。上述数据仅存在于用户本机与用户自己的 Chrome 同步空间，开发者无法访问、查看或收集。
 
 | Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
 |-----------|-----------|------------------------|---------|---------------------------|
@@ -163,7 +165,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 > 17 Sudoku is an offline Sudoku puzzle browser extension. We respect your privacy and designed the extension so that it operates entirely without collecting personal data.
 >
 > - **No Data Collection**: We do not collect, store on external servers, sell, or share any personal information, browsing history, webpage content, analytics, or telemetry.
-> - **Local & Browser-Synced Storage Only**: Your active puzzle board snapshot is stored locally in your browser. Your display/input preferences, game statistics (completed counts, best times, daily challenge dates), and a compact played-puzzle bitset are stored using your browser's built-in sync storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
+> - **Local & Browser-Synced Storage Only**: Your active puzzle board snapshot is stored locally in your browser. Your display/input preferences, game statistics (completed counts, best times, daily challenge dates), and compact played-puzzle / 17-clue solved bitsets (< 1 KB combined) are stored using your browser's built-in sync storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
 > - **No Network Requests**: All 4,000 puzzles and the logical hint engine are bundled offline inside the extension. The extension never contacts external servers.
 > - **Data Deletion**: You can reset your statistics inside the extension at any time, or remove all stored data completely by uninstalling the extension.
 > - **Contact**: For questions about this privacy policy, please open an issue at `https://github.com/wendyeq/17sudoku/issues`.
@@ -185,7 +187,8 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| `1.0.0` | 2026-12-13 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Auto/Eye-Care/Dark/Light themes, Chrome Sync for preferences/stats/played bitset, and lossless JSON progress backup. | Ready |
+| `1.0.1` | 2026-12-13 | 3-tier victory celebrations (board wave ripple, theme-aware confetti & gold 17-clue foil, honor overlay with streak flip & multi-achievement chips, dismissible board review panel); mid-game unit/digit completion pulses; pause-screen 17-clue lore & L3–L10 bookmarks; Daily Challenge issue numbering, interactive check-in calendar with 17-day / full-month stamps & 3 brand milestone cards; independent 17-clue solved bitset (`solved:v1`) with "17 提示殿堂" progress bar; wrong-entry hint pre-check, daily win deduplication, `M`/`P`/`Enter` shortcuts, and Settings version footer. | Ready |
+| `1.0.0` | 2026-12-13 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Auto/Eye-Care/Dark/Light themes, Chrome Sync for preferences/stats/played bitset, and lossless JSON progress backup. | Released |
 
 ---
 
@@ -209,7 +212,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 - [x] Generate & visually verify Small Promo Tile (`440×280`) & Marquee Promo Tile (`1400×560`) + CWS safe-padded `store-icon-128.png`
 - [x] Prepare static bilingual Privacy Policy page (`public/privacy.html` → `https://wendyeq.github.io/17sudoku/privacy.html`)
 - [x] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
-- [ ] Upload `17sudoku-ext-v1.0.0.zip` and all 8 visual assets from `store-assets/` to Chrome Web Store Dashboard
+- [ ] Upload `17sudoku-ext-v1.0.1.zip` and all 8 visual assets from `store-assets/` to Chrome Web Store Dashboard
 - [ ] Fill Publisher Name, monitored Contact Email, Homepage URL (`https://wendyeq.github.io/17sudoku/`), Support URL, and Privacy Policy URL (`https://wendyeq.github.io/17sudoku/privacy.html`)
 - [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab
 - [ ] Manually test the unpacked `dist-ext/` build in Chrome (`chrome://extensions` → Load unpacked) across Light/Dark/Eye-Care themes, daily challenge, hints, reload persistence, and zero console errors

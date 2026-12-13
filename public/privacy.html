@@ -150,7 +150,7 @@
             <code>host_permissions</code>、无 <code>content_scripts</code>），内置全部 4,000 道题库与推理引擎，运行过程不发起任何外部网络请求，不含广告与第三方统计脚本。
           </li>
           <li>
-            <strong>仅限本机与浏览器内置同步存储</strong>：您正在进行的数独残局快照仅保存在本机浏览器本地存储中；主题偏好、输入模式、纠错模式、通关统计（局数、最佳用时、每日挑战打卡日期）以及压缩后的已做题号位图（满载约 760 字节）通过浏览器自带的
+            <strong>仅限本机与浏览器内置同步存储</strong>：您正在进行的数独残局快照仅保存在本机浏览器本地存储中；主题偏好、输入模式、纠错模式、通关统计（局数、最佳用时、每日挑战打卡日期）以及压缩后的已做题号与 17 提示攻克位图（合计不足 1 KB）通过浏览器自带的
             <code>chrome.storage.sync</code> 在您自己登录的 Chrome 设备间同步。开发者无法访问或查看上述任何数据。
           </li>
           <li>
@@ -178,7 +178,7 @@
             <strong>Minimal Permissions &amp; Zero Network Requests</strong>: The extension requests only the <code>sidePanel</code> and <code>storage</code> permissions, with zero <code>host_permissions</code> and zero <code>content_scripts</code>. All 4,000 puzzles and the logical hint engine are bundled offline inside the extension, with no ads, trackers, or external network requests.
           </li>
           <li>
-            <strong>Local &amp; Browser-Synced Storage Only</strong>: Your active puzzle board snapshot is stored locally on your device. Display/input preferences, game statistics (completed counts, best times, daily challenge dates), and a compact played-puzzle bitset (~760 bytes max) are stored via Chrome's built-in <code>chrome.storage.sync</code> so they can sync across your own signed-in Chrome browsers. If sync storage is unavailable, data stays in local browser storage. The developer has no access to any of this data.
+            <strong>Local &amp; Browser-Synced Storage Only</strong>: Your active puzzle board snapshot is stored locally on your device. Display/input preferences, game statistics (completed counts, best times, daily challenge dates), and compact played-puzzle / 17-clue solved bitsets (&lt; 1 KB total) are stored via Chrome's built-in <code>chrome.storage.sync</code> so they can sync across your own signed-in Chrome browsers. If sync storage is unavailable, data stays in local browser storage. The developer has no access to any of this data.
           </li>
           <li>
             <strong>Standalone Web Demo</strong>: The online try-out demo (<a href="./">wendyeq.github.io/17sudoku</a>) stores data solely in your browser's local storage and does not automatically sync with the Chrome extension. You can manually transfer progress via JSON export and lossless merge import in Settings.
