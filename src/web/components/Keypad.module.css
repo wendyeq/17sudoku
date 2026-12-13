@@ -39,6 +39,11 @@
   box-shadow: var(--shadow-sm);
 }
 
+.modeBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .notesToggle {
   height: 34px;
   padding: 0 11px;

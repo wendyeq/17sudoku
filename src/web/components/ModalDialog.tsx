@@ -93,9 +93,9 @@ export function ModalDialog({ open, title, onClose, children, footer }: ModalDia
     >
       <div className={styles.panel}>
         <header className={styles.header}>
-          <h1 id={titleId} className={styles.title}>
+          <h2 id={titleId} className={styles.title}>
             {title}
-          </h1>
+          </h2>
           <form method="dialog">
             <button
               type="submit"

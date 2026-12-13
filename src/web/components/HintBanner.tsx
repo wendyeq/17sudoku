@@ -23,6 +23,26 @@ export function HintBanner({
   onRevealFallback,
   onDismiss,
 }: HintBannerProps) {
+  if (activeHint.mode === 'wrong-entries') {
+    const cells = activeHint.wrongCells.map(cellLabel).join('、');
+    return (
+      <section className={`${styles.banner} ${styles.alert}`} role="status" aria-live="polite">
+        <div className={styles.head}>
+          <span className={styles.badgeAlert}>存在错填 · Wrong Entries</span>
+          <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
+            <CloseIcon size={14} />
+          </button>
+        </div>
+        <p className={styles.zhText}>
+          检测到已填格 {cells} 与唯一终盘不符，请先撤销或修正错填格，再继续使用逻辑提示。
+        </p>
+        <p className={styles.enText}>
+          Incorrect entries at {activeHint.wrongCells.map(cellLabel).join(', ')}. Undo or fix them before continuing logical hints.
+        </p>
+      </section>
+    );
+  }
+
   const { mode, result } = activeHint;
 
   if (result.status === 'conflict') {
@@ -119,7 +139,7 @@ export function HintBanner({
           <button type="button" className={styles.primaryBtn} onClick={onApply}>
             {isPlacement
               ? `应用落子 (${cellLabel(step.placements[0]!.cell)} = ${step.placements[0]!.digit})`
-              : '应用消元并继续'}
+              : '应用消元'}
           </button>
           {!isPlacement ? (
             <button type="button" className={styles.secondaryBtn} onClick={onJumpToPlacement}>

@@ -70,6 +70,10 @@ export type ActiveHint =
   | {
       readonly mode: 'placement';
       readonly result: PlacementChainResult;
+    }
+  | {
+      readonly mode: 'wrong-entries';
+      readonly wrongCells: readonly number[];
     };
 
 export interface GameSettings {
@@ -88,7 +92,11 @@ export function parseGameSettings(raw: unknown): GameSettings | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const obj = raw as Partial<GameSettings>;
   const hasAnyValidField =
-    obj.theme !== undefined || obj.inputMode !== undefined || obj.errorMode !== undefined;
+    isThemeMode(obj.theme) ||
+    obj.inputMode === 'cell-first' ||
+    obj.inputMode === 'digit-first' ||
+    obj.errorMode === 'conflict' ||
+    obj.errorMode === 'solution';
   if (!hasAnyValidField) return null;
   return {
     theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
@@ -552,6 +560,16 @@ export function redo(state: GameState): GameState {
   };
 }
 
+function findWrongUserCells(state: GameState): number[] {
+  const wrongCells: number[] = [];
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (state.puzzle[i] === 0 && state.grid[i] !== 0 && state.grid[i] !== state.solution[i]) {
+      wrongCells.push(i);
+    }
+  }
+  return wrongCells;
+}
+
 /**
  * Previews the next single human logical step using controlled hintCandidates.
  * Strictly read-only on grid, notes, and hintCandidates until applyActiveHint is invoked.
@@ -559,6 +577,23 @@ export function redo(state: GameState): GameState {
 export function requestStepHint(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
   const result = getNextHumanHint(state.grid, state.hintCandidates ?? undefined);
+  if (
+    result.status === 'conflict' ||
+    result.status === 'contradiction' ||
+    result.status === 'solved'
+  ) {
+    return {
+      ...state,
+      activeHint: { mode: 'step', result },
+    };
+  }
+  const wrongCells = findWrongUserCells(state);
+  if (wrongCells.length > 0) {
+    return {
+      ...state,
+      activeHint: { mode: 'wrong-entries', wrongCells },
+    };
+  }
   return {
     ...state,
     activeHint: { mode: 'step', result },
@@ -572,6 +607,23 @@ export function requestStepHint(state: GameState): GameState {
 export function requestPlacementHint(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
   const result = getNextPlacementChain(state.grid, state.hintCandidates ?? undefined);
+  if (
+    result.status === 'conflict' ||
+    result.status === 'contradiction' ||
+    result.status === 'solved'
+  ) {
+    return {
+      ...state,
+      activeHint: { mode: 'placement', result },
+    };
+  }
+  const wrongCells = findWrongUserCells(state);
+  if (wrongCells.length > 0) {
+    return {
+      ...state,
+      activeHint: { mode: 'wrong-entries', wrongCells },
+    };
+  }
   return {
     ...state,
     activeHint: { mode: 'placement', result },
@@ -591,6 +643,7 @@ export function applyActiveHint(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused || !state.activeHint) return state;
 
   const { activeHint } = state;
+  if (activeHint.mode === 'wrong-entries') return state;
 
   if (activeHint.mode === 'step') {
     const res = activeHint.result;
@@ -688,6 +741,7 @@ export function applySolutionFallbackHint(state: GameState): GameState {
   let targetCell: number | null = null;
   if (
     state.activeHint &&
+    state.activeHint.mode !== 'wrong-entries' &&
     state.activeHint.result.status === 'stuck' &&
     state.activeHint.result.bottleneckCells.length > 0
   ) {
@@ -820,6 +874,13 @@ export function recordGameWin(
   state: GameState,
   todayDateKey?: string,
 ): { readonly stats: PlayerStats; readonly isNewBest: boolean } {
+  if (
+    state.source.kind === 'daily' &&
+    stats.daily.completedDates.includes(state.source.dateKey)
+  ) {
+    return { stats, isNewBest: false };
+  }
+
   const tier = state.source.tier;
   const prevTier = stats.tiers[tier];
   const isNewBest = prevTier.bestTimeSec === null || state.elapsedSec < prevTier.bestTimeSec;
@@ -835,15 +896,12 @@ export function recordGameWin(
   let nextDaily = stats.daily;
   if (state.source.kind === 'daily') {
     const dateKey = state.source.dateKey;
-    const alreadyCompleted = stats.daily.completedDates.includes(dateKey);
-    const nextDates = alreadyCompleted
-      ? stats.daily.completedDates
-      : [...stats.daily.completedDates, dateKey].sort();
+    const nextDates = [...stats.daily.completedDates, dateKey].sort();
     const streaks = computeDailyStreaks(nextDates, todayDateKey ?? dateKey);
     nextDaily = {
       completedDates: nextDates,
       currentStreak: streaks.currentStreak,
-      bestStreak: streaks.bestStreak,
+      bestStreak: Math.max(stats.daily.bestStreak, streaks.bestStreak),
       totalCompleted: nextDates.length,
     };
   }
@@ -913,18 +971,20 @@ export function normalizePlayerStats(
     for (const t of DIFFICULTY_TIERS) {
       const item = raw.tiers[t];
       if (item && typeof item === 'object') {
+        const completedCount = toNonNegInt(item.completedCount);
         const bestTime =
+          completedCount > 0 &&
           typeof item.bestTimeSec === 'number' &&
           Number.isFinite(item.bestTimeSec) &&
           item.bestTimeSec >= 0
             ? Math.floor(item.bestTimeSec)
             : null;
         tiers[t] = {
-          completedCount: toNonNegInt(item.completedCount),
+          completedCount,
           bestTimeSec: bestTime,
-          totalTimeSec: toNonNegInt(item.totalTimeSec),
-          mistakeFreeCount: toNonNegInt(item.mistakeFreeCount),
-          noHintCount: toNonNegInt(item.noHintCount),
+          totalTimeSec: completedCount === 0 ? 0 : toNonNegInt(item.totalTimeSec),
+          mistakeFreeCount: Math.min(toNonNegInt(item.mistakeFreeCount), completedCount),
+          noHintCount: Math.min(toNonNegInt(item.noHintCount), completedCount),
         };
       }
     }

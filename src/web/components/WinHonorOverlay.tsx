@@ -64,7 +64,7 @@ export function WinHonorOverlay({
           </div>
           <div className={styles.metricItem}>
             <span className={styles.metricVal}>{game.mistakes}</span>
-            <span className={styles.metricLbl}>错格</span>
+            <span className={styles.metricLbl}>失误</span>
           </div>
           <div className={styles.metricItem}>
             <span className={styles.metricVal}>{game.hintsUsed}</span>

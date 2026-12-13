@@ -1,7 +1,7 @@
 import { DIGITS } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
 import {
-  getRemainingDigitCounts,
+  getErrorCells,
   type GameState,
   type InputMode,
 } from '../state/game-store.ts';
@@ -34,7 +34,20 @@ export function Keypad({
   onChangeInputMode,
 }: KeypadProps) {
   const disabled = game.status !== 'playing' || game.isPaused;
-  const remaining = getRemainingDigitCounts(game.grid);
+  const placed = new Uint8Array(10);
+  for (let i = 0; i < game.grid.length; i++) {
+    const v = game.grid[i]!;
+    if (v >= 1 && v <= 9) {
+      placed[v]!++;
+    }
+  }
+  const errorDigits = new Set<number>();
+  for (const cell of getErrorCells(game)) {
+    const v = game.grid[cell]!;
+    if (v >= 1 && v <= 9) {
+      errorDigits.add(v);
+    }
+  }
 
   return (
     <section className={styles.keypad} aria-label="输入控制区">
@@ -44,6 +57,7 @@ export function Keypad({
             type="button"
             className={`${styles.modeBtn} ${game.inputMode === 'cell-first' ? styles.modeBtnActive : ''}`}
             onClick={() => onChangeInputMode('cell-first')}
+            disabled={disabled}
             aria-pressed={game.inputMode === 'cell-first'}
           >
             先选格再填数
@@ -52,6 +66,7 @@ export function Keypad({
             type="button"
             className={`${styles.modeBtn} ${game.inputMode === 'digit-first' ? styles.modeBtnActive : ''}`}
             onClick={() => onChangeInputMode('digit-first')}
+            disabled={disabled}
             aria-pressed={game.inputMode === 'digit-first'}
           >
             先锁数再连点
@@ -75,9 +90,10 @@ export function Keypad({
 
       <div className={styles.digitsRow} role="group" aria-label="数字键盘 1 到 9">
         {DIGITS.map((digit) => {
-          const left = remaining[digit];
+          const placedCount = placed[digit]!;
+          const left = Math.max(0, 9 - placedCount);
           const isLocked = game.inputMode === 'digit-first' && game.activeDigit === digit;
-          const isDone = left === 0;
+          const isDone = placedCount === 9 && !errorDigits.has(digit);
           return (
             <button
               key={digit}

@@ -98,7 +98,7 @@ export function WinPanel({
         </div>
         <div className={styles.statCard}>
           <span className={styles.statVal}>{game.mistakes}</span>
-          <span className={styles.statLbl}>错格</span>
+          <span className={styles.statLbl}>失误</span>
         </div>
         <div className={styles.statCard}>
           <span className={styles.statVal}>{game.hintsUsed}</span>

@@ -173,6 +173,17 @@ describe('progress backup export & import', () => {
         JSON.stringify({
           app: BACKUP_APP_ID,
           version: 1,
+          settings: { theme: 'bogus', inputMode: 'bogus', errorMode: 'bogus' },
+          stats: createEmptyPlayerStats(),
+          played: { version: 2, tiers: {}, cycles: createEmptyCycles() },
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseProgressBackup(
+        JSON.stringify({
+          app: BACKUP_APP_ID,
+          version: 1,
           settings: { theme: 'light', inputMode: 'cell-first', errorMode: 'conflict' },
           stats: null,
           played: { version: 2, tiers: {}, cycles: createEmptyCycles() },
