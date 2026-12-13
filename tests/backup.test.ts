@@ -21,9 +21,11 @@ import {
 import {
   KEY_PLAYED_V2,
   KEY_SETTINGS,
+  KEY_SOLVED_V1,
   KEY_STATS,
   loadPlayedProgress,
   loadSettings,
+  loadSolvedProgress,
   loadStats,
 } from '../src/web/state/persistence.ts';
 import {
@@ -417,5 +419,85 @@ describe('progress backup export & import', () => {
     if (parsedFallback.ok) {
       expect(parsedFallback.backup.settings.theme).toBe('auto');
     }
+  });
+
+  it('round-trips, merges, and keeps backward compatibility for the 17-clue solved bitset', async () => {
+    const local = new SimpleMockArea();
+    const sync = new SimpleMockArea();
+    const chromeStorage = new ChromeStorageAdapter({ local, sync });
+
+    // Export with solved bitset
+    const jsonWithSolved = serializeProgressBackup({
+      settings: { theme: 'eyecare', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: {
+        indices: { easy: [], medium: [], hard: [], clue17: [3, 17, 42] },
+        cycles: createEmptyCycles(),
+      },
+      solved: { clue17: [17, 42] },
+    });
+
+    const parsed = parseProgressBackup(jsonWithSolved, '2026-12-13');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.solved).toEqual({ clue17: [17, 42] });
+
+    const applied = await applyProgressBackup(
+      chromeStorage,
+      {
+        stats: createEmptyPlayerStats(),
+        played: {
+          indices: { easy: [], medium: [], hard: [], clue17: [0] },
+          cycles: createEmptyCycles(),
+        },
+        solved: { clue17: [0, 17] },
+      },
+      parsed.backup,
+      '2026-12-13',
+    );
+    expect(applied.solved).toEqual({ clue17: [0, 17, 42] });
+    expect(applied.solvedClue17Count).toBe(3);
+    expect(sync.data.has(KEY_SOLVED_V1)).toBe(true);
+    expect(await loadSolvedProgress(chromeStorage)).toEqual({ clue17: [0, 17, 42] });
+
+    // Legacy v1 backup without `solved` field must import cleanly without wiping existing solved progress
+    const legacyJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      version: 1,
+      exportedAt: '2026-12-13T00:00:00.000Z',
+      settings: { theme: 'dark', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: { easy: [], medium: [], hard: [], clue17: [] },
+    });
+    const parsedLegacy = parseProgressBackup(legacyJson, '2026-12-13');
+    expect(parsedLegacy.ok).toBe(true);
+    if (!parsedLegacy.ok) return;
+    expect(parsedLegacy.backup.solved).toEqual({ clue17: [] });
+
+    const mergedLegacy = await applyProgressBackup(
+      chromeStorage,
+      {
+        stats: createEmptyPlayerStats(),
+        played: {
+          indices: { easy: [], medium: [], hard: [], clue17: [] },
+          cycles: createEmptyCycles(),
+        },
+        solved: applied.solved,
+      },
+      parsedLegacy.backup,
+      '2026-12-13',
+    );
+    expect(mergedLegacy.solved).toEqual({ clue17: [0, 17, 42] });
+
+    // Malformed `solved` payload is rejected
+    const badSolvedJson = JSON.stringify({
+      app: BACKUP_APP_ID,
+      version: 1,
+      settings: { theme: 'dark', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: { easy: [], medium: [], hard: [], clue17: [] },
+      solved: { version: 99, clue17: 123 },
+    });
+    expect(parseProgressBackup(badSolvedJson, '2026-12-13').ok).toBe(false);
   });
 });

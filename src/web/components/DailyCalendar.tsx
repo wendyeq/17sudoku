@@ -7,6 +7,8 @@ export interface DailyCalendarProps {
   readonly completedDates: readonly string[];
   readonly todayDateKey: string;
   readonly stats: PlayerStats;
+  readonly clue17SolvedCount?: number;
+  readonly clue17TotalCount?: number;
 }
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'] as const;
@@ -27,6 +29,8 @@ export function DailyCalendar({
   completedDates,
   todayDateKey,
   stats,
+  clue17SolvedCount,
+  clue17TotalCount,
 }: DailyCalendarProps) {
   const todayYM = useMemo(() => parseYearMonth(todayDateKey), [todayDateKey]);
   const [viewYM, setViewYM] = useState(todayYM);
@@ -42,7 +46,14 @@ export function DailyCalendar({
     [completedDates, viewYM.year, viewYM.month],
   );
 
-  const milestones = useMemo(() => getBrandMilestoneCards(stats), [stats]);
+  const milestones = useMemo(
+    () =>
+      getBrandMilestoneCards(stats, {
+        clue17SolvedCount,
+        clue17TotalCount,
+      }),
+    [stats, clue17SolvedCount, clue17TotalCount],
+  );
 
   const canGoNext =
     viewYM.year < todayYM.year ||

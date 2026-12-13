@@ -10,7 +10,12 @@ import {
   type PlayedIndexMap,
   type PlayerStats,
 } from './game-store.ts';
-import { saveMergedStats, savePlayedProgress, saveSettings } from './persistence.ts';
+import {
+  saveMergedStats,
+  savePlayedProgress,
+  saveSettings,
+  saveSolvedProgress,
+} from './persistence.ts';
 import {
   createEmptyCycles,
   decodePlayedProgress,
@@ -20,6 +25,14 @@ import {
   type PlayedProgress,
   type SerializedPlayedV2,
 } from './played-bitset.ts';
+import {
+  createEmptySolvedProgress,
+  decodeSolvedProgress,
+  mergeSolvedProgress,
+  serializeSolvedV1,
+  type SerializedSolvedV1,
+  type SolvedProgress,
+} from './solved-bitset.ts';
 
 export const BACKUP_APP_ID = '17sudoku';
 export const BACKUP_VERSION = 1;
@@ -32,6 +45,7 @@ export interface ProgressBackupV1 {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: SerializedPlayedV2;
+  readonly solved?: SerializedSolvedV1;
 }
 
 export interface ParsedProgressBackup {
@@ -39,6 +53,7 @@ export interface ParsedProgressBackup {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
+  readonly solved: SolvedProgress;
 }
 
 export type ParseBackupResult =
@@ -49,7 +64,9 @@ export interface ApplyBackupResult {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
+  readonly solved: SolvedProgress;
   readonly totalPlayedCount: number;
+  readonly solvedClue17Count: number;
 }
 
 export { mergePlayerStats };
@@ -88,6 +105,7 @@ export function createProgressBackup(input: {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
+  readonly solved?: SolvedProgress;
   readonly exportedAt?: string;
 }): ProgressBackupV1 {
   return {
@@ -101,6 +119,7 @@ export function createProgressBackup(input: {
     },
     stats: input.stats,
     played: serializePlayedV2(input.played),
+    solved: serializeSolvedV1(input.solved ?? createEmptySolvedProgress()),
   };
 }
 
@@ -108,6 +127,7 @@ export function serializeProgressBackup(input: {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
+  readonly solved?: SolvedProgress;
   readonly exportedAt?: string;
 }): string {
   return JSON.stringify(createProgressBackup(input), null, 2) + '\n';
@@ -161,6 +181,15 @@ export function parseProgressBackup(
     return { ok: false, error: '备份文件缺少有效的已做题号记录（played）。' };
   }
 
+  let solved = createEmptySolvedProgress();
+  if (data.solved !== undefined) {
+    const decodedSolved = decodeSolvedProgress(data.solved);
+    if (!decodedSolved) {
+      return { ok: false, error: '备份文件包含无效的 17 提示已解记录（solved）。' };
+    }
+    solved = decodedSolved;
+  }
+
   const exportedAt =
     typeof data.exportedAt === 'string' && data.exportedAt.length > 0 ? data.exportedAt : '';
 
@@ -171,6 +200,7 @@ export function parseProgressBackup(
       settings,
       stats,
       played,
+      solved,
     },
   };
 }
@@ -188,21 +218,29 @@ export async function applyProgressBackup(
   current: {
     readonly stats: PlayerStats;
     readonly played: PlayedProgress;
+    readonly solved?: SolvedProgress;
   },
   backup: ParsedProgressBackup,
   todayDateKey: string = getLocalDateKey(),
 ): Promise<ApplyBackupResult> {
   const mergedStatsLocal = mergePlayerStats(current.stats, backup.stats, todayDateKey);
   const mergedPlayedLocal = mergePlayedProgress(current.played, backup.played);
+  const mergedSolvedLocal = mergeSolvedProgress(
+    current.solved ?? createEmptySolvedProgress(),
+    backup.solved,
+  );
 
   await saveSettings(storage, backup.settings);
   const persistedStats = await saveMergedStats(storage, mergedStatsLocal, todayDateKey);
   const persistedPlayed = await savePlayedProgress(storage, mergedPlayedLocal);
+  const persistedSolved = await saveSolvedProgress(storage, mergedSolvedLocal);
 
   return {
     settings: backup.settings,
     stats: persistedStats,
     played: persistedPlayed,
+    solved: persistedSolved,
     totalPlayedCount: countTotalPlayedPuzzles(persistedPlayed),
+    solvedClue17Count: persistedSolved.clue17.length,
   };
 }

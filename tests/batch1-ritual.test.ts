@@ -168,6 +168,43 @@ describe('win-summary tiered celebration & simultaneous chips', () => {
     expect(summary.chips.map((c) => c.text)).toContain('零失误 · 无提示');
   });
 
+  it('shows hall-of-fame progress chip only when conquering a new 17-clue puzzle after first win', () => {
+    const game = makeWonGame({
+      source: { kind: 'pack', tier: 'clue17', puzzleIndex: 22 },
+      mistakes: 1,
+      hintsUsed: 0,
+      elapsedSec: 700,
+    });
+    const stats = makeStats({
+      tiers: {
+        ...createEmptyPlayerStats().tiers,
+        clue17: {
+          completedCount: 5,
+          bestTimeSec: 500,
+          totalTimeSec: 3200,
+          mistakeFreeCount: 2,
+          noHintCount: 4,
+        },
+      },
+    });
+
+    const newlySolved = buildWinSummary(game, stats, {
+      ...BASE_CTX,
+      isNewlySolvedClue17: true,
+      solvedClue17Count: 4,
+      totalClue17Count: 1000,
+    });
+    expect(newlySolved.chips.map((c) => c.text)).toContain('殿堂收录 · 4/1000');
+
+    const replaySolved = buildWinSummary(game, stats, {
+      ...BASE_CTX,
+      isNewlySolvedClue17: false,
+      solvedClue17Count: 4,
+      totalClue17Count: 1000,
+    });
+    expect(replaySolved.chips.map((c) => c.text)).not.toContain('殿堂收录 · 4/1000');
+  });
+
   it('emits gold milestone chips on 17th total win and 17-day streak', () => {
     const game = makeWonGame({
       source: { kind: 'daily', tier: 'easy', puzzleIndex: 2, dateKey: '2026-12-17' },
@@ -260,8 +297,18 @@ describe('milestones & monthly stamp', () => {
     expect(getTotalWins(stats)).toBe(17);
     const cards = getBrandMilestoneCards(stats);
     expect(cards[0]).toMatchObject({ id: 'wins17', achieved: true });
-    expect(cards[1]).toMatchObject({ id: 'clue17', achieved: true });
+    expect(cards[1]).toMatchObject({ id: 'clue17', achieved: true, detail: '已达成 · 2 局' });
     expect(cards[2]).toMatchObject({ id: 'streak17', achieved: false, detail: '最佳 12/17' });
+
+    const cardsWithSolved = getBrandMilestoneCards(stats, {
+      clue17SolvedCount: 23,
+      clue17TotalCount: 1000,
+    });
+    expect(cardsWithSolved[1]).toMatchObject({
+      id: 'clue17',
+      achieved: true,
+      detail: '已攻克 23/1000',
+    });
   });
 });
 

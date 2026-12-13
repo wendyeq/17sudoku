@@ -11,6 +11,8 @@ export interface StatsDialogProps {
   readonly open: boolean;
   readonly stats: PlayerStats;
   readonly todayDateKey: string;
+  readonly clue17SolvedCount?: number;
+  readonly clue17TotalCount?: number;
   readonly onClose: () => void;
   readonly onResetStats: () => void;
 }
@@ -19,11 +21,26 @@ export function StatsDialog({
   open,
   stats,
   todayDateKey,
+  clue17SolvedCount = 0,
+  clue17TotalCount = 1000,
   onClose,
   onResetStats,
 }: StatsDialogProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const doneToday = stats.daily.completedDates.includes(todayDateKey);
+  const safeClue17Total = Math.max(1, clue17TotalCount);
+  const safeClue17Solved = Math.max(0, Math.min(clue17SolvedCount, safeClue17Total));
+  const clue17Pct = (safeClue17Solved / safeClue17Total) * 100;
+  const clue17PercentLabel =
+    safeClue17Solved === 0
+      ? ''
+      : clue17Pct >= 100
+        ? '100%'
+        : clue17Pct < 0.1
+          ? '<0.1%'
+          : `${clue17Pct.toFixed(1)}%`;
+  const clue17BarWidth =
+    safeClue17Solved === 0 ? 0 : Math.max(2, Math.min(100, clue17Pct));
 
   const handleClose = () => {
     setConfirmReset(false);
@@ -38,7 +55,7 @@ export function StatsDialog({
       footer={
         confirmReset ? (
           <div className={styles.confirmRow}>
-            <span className={styles.confirmText}>确认清空所有统计与打卡记录？</span>
+            <span className={styles.confirmText}>确认清空统计、打卡与 17 提示攻克记录？</span>
             <button
               type="button"
               className={styles.cancelBtn}
@@ -94,6 +111,8 @@ export function StatsDialog({
           completedDates={stats.daily.completedDates}
           todayDateKey={todayDateKey}
           stats={stats}
+          clue17SolvedCount={safeClue17Solved}
+          clue17TotalCount={safeClue17Total}
         />
       </section>
 
@@ -102,10 +121,14 @@ export function StatsDialog({
         <div className={styles.tierList}>
           {DIFFICULTY_TIERS.map((tier) => {
             const t = stats.tiers[tier];
+            const isClue17 = tier === 'clue17';
             const avgSec =
               t.completedCount > 0 ? Math.round(t.totalTimeSec / t.completedCount) : null;
             return (
-              <div key={tier} className={styles.tierCard}>
+              <div
+                key={tier}
+                className={`${styles.tierCard} ${isClue17 ? styles.tierCardClue17 : ''}`}
+              >
                 <div className={styles.tierHead}>
                   <span className={styles.tierName}>{TIER_LABELS[tier].zh}</span>
                   <span className={styles.tierCount}>通关 {t.completedCount} 局</span>
@@ -130,6 +153,30 @@ export function StatsDialog({
                     </span>
                   </div>
                 </div>
+                {isClue17 ? (
+                  <div className={styles.clue17Hall} aria-label="17 提示殿堂攻克进度">
+                    <div className={styles.clue17HallHead}>
+                      <span className={styles.clue17HallLabel}>17 提示殿堂</span>
+                      <span className={styles.clue17HallCount}>
+                        已攻克 <strong>{safeClue17Solved}</strong> / {safeClue17Total} 题
+                        {clue17PercentLabel ? `（${clue17PercentLabel}）` : ''}
+                      </span>
+                    </div>
+                    <div
+                      className={styles.clue17Track}
+                      role="progressbar"
+                      aria-label="17 提示独立题库攻克进度"
+                      aria-valuenow={safeClue17Solved}
+                      aria-valuemin={0}
+                      aria-valuemax={safeClue17Total}
+                    >
+                      <div
+                        className={styles.clue17Fill}
+                        style={{ width: `${clue17BarWidth}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}

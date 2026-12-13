@@ -12,10 +12,16 @@ import {
 export const SYNC_ITEM_MAX_BYTES = 7500;
 
 /**
- * Keys persisted to chrome.storage.sync for lightweight cross-device preferences, stats & played progress.
+ * Keys persisted to chrome.storage.sync for lightweight cross-device preferences, stats,
+ * played progress, and 17-clue solved bitset.
  * Large or high-frequency keys (game:v1, legacy played:v1) stay on chrome.storage.local.
  */
-export const SYNC_KEYS: ReadonlySet<string> = new Set(['settings:v1', 'stats:v1', 'played:v2']);
+export const SYNC_KEYS: ReadonlySet<string> = new Set([
+  'settings:v1',
+  'stats:v1',
+  'played:v2',
+  'solved:v1',
+]);
 
 export interface ChromeStorageAreaLike {
   get(keys?: string | string[] | Record<string, unknown> | null): Promise<Record<string, unknown>>;

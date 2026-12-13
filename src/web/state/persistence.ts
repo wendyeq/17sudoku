@@ -33,12 +33,21 @@ import {
   serializePlayedV2,
   type PlayedProgress,
 } from './played-bitset.ts';
+import {
+  createEmptySolvedProgress,
+  decodeSolvedProgress,
+  mergeSolvedProgress,
+  normalizeSolvedProgress,
+  serializeSolvedV1,
+  type SolvedProgress,
+} from './solved-bitset.ts';
 
 export const KEY_GAME = 'game:v1';
 export const KEY_SETTINGS = 'settings:v1';
 export const KEY_STATS = 'stats:v1';
 export const KEY_PLAYED = 'played:v1';
 export const KEY_PLAYED_V2 = 'played:v2';
+export const KEY_SOLVED_V1 = 'solved:v1';
 
 interface SerializedSnapshot {
   readonly grid: string;
@@ -362,4 +371,33 @@ export async function savePlayedMap(storage: StorageAdapter, map: PlayedIndexMap
 export async function loadPlayedMap(storage: StorageAdapter): Promise<PlayedIndexMap> {
   const progress = await loadPlayedProgress(storage);
   return progress.indices;
+}
+
+/**
+ * Reads latest persisted 17-clue solved bitset, merges via set union, and writes back.
+ */
+export async function saveSolvedProgress(
+  storage: StorageAdapter,
+  progress: SolvedProgress,
+): Promise<SolvedProgress> {
+  const latest = decodeSolvedProgress(await storage.get<unknown>(KEY_SOLVED_V1));
+  const merged = latest
+    ? mergeSolvedProgress(latest, progress)
+    : normalizeSolvedProgress(progress);
+  await storage.set(KEY_SOLVED_V1, serializeSolvedV1(merged));
+  return merged;
+}
+
+export async function loadSolvedProgress(storage: StorageAdapter): Promise<SolvedProgress> {
+  const raw = await storage.get<unknown>(KEY_SOLVED_V1);
+  return decodeSolvedProgress(raw) ?? createEmptySolvedProgress();
+}
+
+/**
+ * Explicitly overwrites solved progress with an empty bitset (used by "重置统计").
+ */
+export async function resetSolvedProgress(storage: StorageAdapter): Promise<SolvedProgress> {
+  const empty = createEmptySolvedProgress();
+  await storage.set(KEY_SOLVED_V1, serializeSolvedV1(empty));
+  return empty;
 }

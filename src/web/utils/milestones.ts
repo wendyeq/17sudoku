@@ -39,13 +39,30 @@ export function isTotalWinMilestone(totalWins: number): boolean {
   return (TOTAL_WIN_MILESTONES as readonly number[]).includes(totalWins);
 }
 
+export interface BrandMilestoneOptions {
+  readonly clue17SolvedCount?: number;
+  readonly clue17TotalCount?: number;
+}
+
 /**
  * Derives the three persistent 17-brand milestone progress cards shown in StatsDialog.
- * Purely derived from existing PlayerStats without adding persisted fields.
+ * Combines PlayerStats with the independent 17-clue solved bitset count when provided.
  */
-export function getBrandMilestoneCards(stats: PlayerStats): readonly BrandMilestoneCard[] {
+export function getBrandMilestoneCards(
+  stats: PlayerStats,
+  options?: BrandMilestoneOptions,
+): readonly BrandMilestoneCard[] {
   const totalWins = getTotalWins(stats);
-  const clue17Count = stats.tiers.clue17.completedCount;
+  const clue17Wins = stats.tiers.clue17.completedCount;
+  const clue17Solved = options?.clue17SolvedCount ?? 0;
+  const clue17Total = options?.clue17TotalCount ?? 1000;
+  const clue17Achieved = clue17Solved >= 1 || clue17Wins >= 1;
+  const clue17Detail =
+    clue17Solved >= 1
+      ? `已攻克 ${clue17Solved}/${clue17Total}`
+      : clue17Wins >= 1
+        ? `已达成 · ${clue17Wins} 局`
+        : '尚未攻克';
   const bestStreak = stats.daily.bestStreak;
 
   return [
@@ -58,8 +75,8 @@ export function getBrandMilestoneCards(stats: PlayerStats): readonly BrandMilest
     {
       id: 'clue17',
       title: '首克 17 提示',
-      detail: clue17Count >= 1 ? `已达成 · ${clue17Count} 局` : '尚未攻克',
-      achieved: clue17Count >= 1,
+      detail: clue17Detail,
+      achieved: clue17Achieved,
     },
     {
       id: 'streak17',

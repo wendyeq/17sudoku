@@ -17,13 +17,11 @@ const CONFETTI_PRESETS: Readonly<
   clue17: { count: 64, durationMs: 1850 },
 };
 
-const CLUE17_PALETTE: readonly string[] = [
-  '#d89b2b',
-  '#f5be4a',
-  '#fde07a',
-  '#b47812',
-  '#fff1c1',
-];
+const CLUE17_PALETTES: Readonly<Record<ResolvedTheme, readonly string[]>> = {
+  eyecare: ['#d89b2b', '#f0b429', '#b47812', '#9a650d', '#e29619'],
+  dark: ['#d89b2b', '#f5be4a', '#fde07a', '#b47812', '#fff1c1'],
+  light: ['#c88719', '#e5a01d', '#b47812', '#8f5908', '#d99b26'],
+};
 
 const PALETTES: Readonly<Record<ResolvedTheme, readonly string[]>> = {
   eyecare: ['#276e57', '#d89b2b', '#4d9b7c', '#c96b4b', '#8778b8'],
@@ -74,7 +72,7 @@ export function WinConfetti({ burstKey, theme, tier = 'highlight' }: WinConfetti
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const preset = CONFETTI_PRESETS[tier];
-    const palette = tier === 'clue17' ? CLUE17_PALETTE : PALETTES[theme];
+    const palette = tier === 'clue17' ? CLUE17_PALETTES[theme] : PALETTES[theme];
     const count = preset.count;
     const particles: Particle[] = Array.from({ length: count }, (_, i) => {
       const leftSide = i % 2 === 0;

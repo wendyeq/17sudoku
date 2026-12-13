@@ -21,6 +21,9 @@ export interface WinContext {
   readonly isFirstDailyWinToday: boolean;
   readonly isFirstClue17Win: boolean;
   readonly previousTotalWins?: number;
+  readonly isNewlySolvedClue17?: boolean;
+  readonly solvedClue17Count?: number;
+  readonly totalClue17Count?: number;
 }
 
 export interface WinSummary {
@@ -63,6 +66,9 @@ export function buildWinSummary(
     | 'isFirstDailyWinToday'
     | 'isFirstClue17Win'
     | 'previousTotalWins'
+    | 'isNewlySolvedClue17'
+    | 'solvedClue17Count'
+    | 'totalClue17Count'
   >,
 ): WinSummary {
   const isDaily = game.source.kind === 'daily';
@@ -144,6 +150,16 @@ export function buildWinSummary(
     chips.push({
       tone: 'gold',
       text: '17 提示征服者',
+    });
+  } else if (
+    isClue17 &&
+    ctx.isNewlySolvedClue17 &&
+    typeof ctx.solvedClue17Count === 'number' &&
+    ctx.solvedClue17Count > 0
+  ) {
+    chips.push({
+      tone: 'gold',
+      text: `殿堂收录 · ${ctx.solvedClue17Count}/${ctx.totalClue17Count ?? 1000}`,
     });
   }
 

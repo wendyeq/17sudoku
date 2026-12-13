@@ -49,15 +49,19 @@ import {
 import {
   KEY_PLAYED_V2,
   KEY_SETTINGS,
+  KEY_SOLVED_V1,
   KEY_STATS,
   loadGameState,
   loadPlayedProgress,
   loadSettings,
+  loadSolvedProgress,
   loadStats,
+  resetSolvedProgress,
   saveGameState,
   saveMergedStats,
   savePlayedProgress,
   saveSettings,
+  saveSolvedProgress,
   saveStats,
 } from './state/persistence.ts';
 import {
@@ -74,6 +78,14 @@ import {
   mergePlayedProgress,
   type PlayedProgress,
 } from './state/played-bitset.ts';
+import {
+  addSolvedClue17Index,
+  areSolvedProgressEqual,
+  createEmptySolvedProgress,
+  decodeSolvedProgress,
+  mergeSolvedProgress,
+  type SolvedProgress,
+} from './state/solved-bitset.ts';
 import { getWebStorage } from './storage/adapter.ts';
 import { Board } from './components/Board.tsx';
 import { Header } from './components/Header.tsx';
@@ -183,6 +195,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
   const [stats, setStats] = useState<PlayerStats>(createEmptyPlayerStats);
   const [playedProgress, setPlayedProgress] = useState<PlayedProgress>(createEmptyPlayedProgress);
+  const [solvedProgress, setSolvedProgress] = useState<SolvedProgress>(createEmptySolvedProgress);
   const [game, setGame] = useState<GameState | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -217,6 +230,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   statsRef.current = stats;
   const playedProgressRef = useRef<PlayedProgress>(playedProgress);
   playedProgressRef.current = playedProgress;
+  const solvedProgressRef = useRef<SolvedProgress>(solvedProgress);
+  solvedProgressRef.current = solvedProgress;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const manifestRef = useRef(manifest);
@@ -466,24 +481,29 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     hydratedRef.current = false;
     async function init() {
       try {
-        const [loadedSettings, loadedStats, loadedPlayed, savedGame] = await Promise.all([
-          loadSettings(storage),
-          loadStats(storage, getLocalDateKey()),
-          loadPlayedProgress(storage),
-          loadGameState(storage),
-        ]);
+        const [loadedSettings, loadedStats, loadedPlayed, loadedSolved, savedGame] =
+          await Promise.all([
+            loadSettings(storage),
+            loadStats(storage, getLocalDateKey()),
+            loadPlayedProgress(storage),
+            loadSolvedProgress(storage),
+            loadGameState(storage),
+          ]);
         if (cancelled) return;
 
         const mergedPlayed = mergePlayedProgress(playedProgressRef.current, loadedPlayed);
+        const mergedSolved = mergeSolvedProgress(solvedProgressRef.current, loadedSolved);
         const mergedStats = mergePlayerStats(statsRef.current, loadedStats, getLocalDateKey());
         lastPersistedSettingsRef.current = loadedSettings;
         setSettings(loadedSettings);
         applyThemeToDocument(loadedSettings.theme);
         setStats(mergedStats);
         setPlayedProgress(mergedPlayed);
+        setSolvedProgress(mergedSolved);
         settingsRef.current = loadedSettings;
         statsRef.current = mergedStats;
         playedProgressRef.current = mergedPlayed;
+        solvedProgressRef.current = mergedSolved;
 
         let mf: PackManifest | null = null;
         try {
@@ -542,6 +562,16 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         if (arePlayedProgressEqual(playedProgressRef.current, merged)) return;
         playedProgressRef.current = merged;
         setPlayedProgress(merged);
+        return;
+      }
+
+      if (key === KEY_SOLVED_V1) {
+        const incoming = decodeSolvedProgress(newValue);
+        if (!incoming) return;
+        const merged = mergeSolvedProgress(solvedProgressRef.current, incoming);
+        if (areSolvedProgressEqual(solvedProgressRef.current, merged)) return;
+        solvedProgressRef.current = merged;
+        setSolvedProgress(merged);
         return;
       }
 
@@ -635,6 +665,27 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         });
       }
 
+      let isNewlySolvedClue17 = false;
+      let solvedClue17Count = solvedProgressRef.current.clue17.length;
+      const totalClue17Count = manifestRef.current?.tiers.clue17.count ?? 1000;
+      if (game.source.tier === 'clue17') {
+        const prevSolved = solvedProgressRef.current;
+        const nextSolved = addSolvedClue17Index(prevSolved, game.source.puzzleIndex);
+        isNewlySolvedClue17 = nextSolved !== prevSolved;
+        solvedClue17Count = nextSolved.clue17.length;
+        if (isNewlySolvedClue17) {
+          solvedProgressRef.current = nextSolved;
+          setSolvedProgress(nextSolved);
+          void saveSolvedProgress(storage, nextSolved).then((persisted) => {
+            const reconciled = mergeSolvedProgress(solvedProgressRef.current, persisted);
+            if (!areSolvedProgressEqual(solvedProgressRef.current, reconciled)) {
+              solvedProgressRef.current = reconciled;
+              setSolvedProgress(reconciled);
+            }
+          });
+        }
+      }
+
       const marked: GameState = { ...game, statsRecorded: true };
       gameRef.current = marked;
       lastSavedGameRef.current = marked;
@@ -649,6 +700,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         isFirstDailyWinToday,
         isFirstClue17Win,
         previousTotalWins,
+        isNewlySolvedClue17,
+        solvedClue17Count,
+        totalClue17Count,
       });
       return;
     }
@@ -669,6 +723,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         isFirstDailyWinToday: false,
         isFirstClue17Win: false,
         previousTotalWins: getTotalWins(curStats),
+        isNewlySolvedClue17: false,
+        solvedClue17Count: solvedProgressRef.current.clue17.length,
+        totalClue17Count: manifestRef.current?.tiers.clue17.count ?? 1000,
       });
     }
 
@@ -908,9 +965,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
   const handleResetStats = useCallback(() => {
     const empty = createEmptyPlayerStats();
+    const emptySolved = createEmptySolvedProgress();
     statsRef.current = empty;
+    solvedProgressRef.current = emptySolved;
     setStats(empty);
+    setSolvedProgress(emptySolved);
     void saveStats(storage, empty);
+    void resetSolvedProgress(storage);
     showToast('已重置全部统计记录');
   }, [storage, showToast]);
 
@@ -924,6 +985,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       settings: settingsRef.current,
       stats: statsRef.current,
       played: playedProgressRef.current,
+      solved: solvedProgressRef.current,
     });
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -957,6 +1019,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         {
           stats: statsRef.current,
           played: playedProgressRef.current,
+          solved: solvedProgressRef.current,
         },
         parsed.backup,
         todayKey,
@@ -966,11 +1029,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       settingsRef.current = applied.settings;
       statsRef.current = applied.stats;
       playedProgressRef.current = applied.played;
+      solvedProgressRef.current = applied.solved;
 
       applyThemeToDocument(applied.settings.theme);
       setSettings(applied.settings);
       setStats(applied.stats);
       setPlayedProgress(applied.played);
+      setSolvedProgress(applied.solved);
       setGame((prev) =>
         prev
           ? setErrorMode(
@@ -980,7 +1045,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           : prev,
       );
 
-      const message = `导入成功：已合并设置、战绩与已做题号（共 ${applied.totalPlayedCount} 题）`;
+      const clue17Suffix =
+        applied.solvedClue17Count > 0 ? `，已攻克 17 提示 ${applied.solvedClue17Count} 题` : '';
+      const message = `导入成功：已合并设置、战绩与进度（已做 ${applied.totalPlayedCount} 题${clue17Suffix}）`;
       showToast(message);
       return { ok: true, message };
     },
@@ -1136,6 +1203,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         open={openDialog === 'stats'}
         stats={stats}
         todayDateKey={todayDateKey}
+        clue17SolvedCount={solvedProgress.clue17.length}
+        clue17TotalCount={manifest?.tiers.clue17.count ?? 1000}
         onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
         onResetStats={handleResetStats}
       />
