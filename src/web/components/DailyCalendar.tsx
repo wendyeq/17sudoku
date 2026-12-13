@@ -85,9 +85,13 @@ export function DailyCalendar({
     });
   }, [stamp.daysInMonth, monthPrefix, completedSet, todayDateKey]);
 
+  const isCurrentMonth = viewYM.year === todayYM.year && viewYM.month === todayYM.month;
+  const monthScope = isCurrentMonth ? '本月' : `${viewYM.month} 月`;
   const stampText = stamp.fullMonth
-    ? `本月全勤 · ${stamp.completedCount}/${stamp.daysInMonth}`
-    : `本月 17 天印章 · ${stamp.completedCount}/${stamp.target}`;
+    ? `${monthScope}全勤 · ${stamp.completedCount}/${stamp.daysInMonth}`
+    : stamp.achieved
+      ? `${monthScope} 17 天印章 · ${stamp.completedCount} 天`
+      : `${monthScope} 17 天印章 · ${stamp.completedCount}/${stamp.target}`;
 
   return (
     <div className={styles.wrap}>
@@ -130,7 +134,7 @@ export function DailyCalendar({
 
       <div
         className={styles.grid}
-        role="grid"
+        role="group"
         aria-label={`${viewYM.year} 年 ${viewYM.month} 月每日挑战打卡月历`}
       >
         {WEEKDAYS.map((w) => (
@@ -149,7 +153,6 @@ export function DailyCalendar({
           return (
             <span
               key={item.dateKey}
-              role="gridcell"
               className={classes.join(' ')}
               aria-label={`${item.dateKey}${item.isToday ? '，今天' : ''}${item.done ? '，已打卡' : '，未打卡'}`}
               title={`${item.dateKey}${item.done ? ' · 已打卡' : ''}`}

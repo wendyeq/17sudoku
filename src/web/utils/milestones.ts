@@ -1,4 +1,5 @@
 import { DIFFICULTY_TIERS } from '../../core/index.ts';
+import { isValidDateKey } from '../packs/daily.ts';
 import type { PlayerStats } from '../state/game-store.ts';
 
 export const STREAK_MILESTONES = [3, 7, 17, 30, 100, 365] as const;
@@ -81,7 +82,7 @@ export function getMonthlyStampStatus(
   const prefix = `${year}-${String(month).padStart(2, '0')}-`;
   const uniqueDays = new Set<string>();
   for (const dateKey of completedDates) {
-    if (dateKey.startsWith(prefix)) {
+    if (isValidDateKey(dateKey) && dateKey.startsWith(prefix)) {
       uniqueDays.add(dateKey);
     }
   }

@@ -221,6 +221,14 @@ describe('milestones & monthly stamp', () => {
     expect(sFeb.daysInMonth).toBe(28);
     expect(sFeb.achieved).toBe(true);
     expect(sFeb.fullMonth).toBe(true);
+
+    // Ignores malformed or impossible calendar dates
+    const sMalformed = getMonthlyStampStatus(
+      ['2026-02-01', '2026-02-30', '2026-02-99', '2026-02-abc', '2026-02-01'],
+      2026,
+      2,
+    );
+    expect(sMalformed.completedCount).toBe(1);
   });
 
   it('derives the three 17-brand milestone progress cards from existing stats', () => {
