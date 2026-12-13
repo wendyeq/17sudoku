@@ -52,6 +52,7 @@ import {
   serializeGameState,
 } from '../src/web/state/persistence.ts';
 import { MemoryStorageAdapter } from '../src/web/storage/adapter.ts';
+import { buildWinSummary, findWinOriginCell } from '../src/web/utils/win-summary.ts';
 
 const EASY_ENTRY: PackEntry = {
   puzzle:
@@ -376,9 +377,21 @@ describe('game-store', () => {
     expect(roundTrip!.elapsedSec).toBe(42);
     expect(gridToString(roundTrip!.grid)).toBe(nearWinStr);
 
-    // Complete the final cell -> won!
-    state = placeDigit(state, 80, 9 as Digit);
+    // Complete the final cell -> won and clears selection/locked digit cleanly!
+    state = setInputMode(state, 'digit-first');
+    state = pressDigit(state, 9 as Digit);
+    expect(state.activeDigit).toBe(9);
+    state = tapCell(state, 80);
     expect(state.status).toBe('won');
+    expect(state.selectedCell).toBeNull();
+    expect(state.activeDigit).toBeNull();
+
+    // Tapping a cell on a won board toggles inspection highlight on and off
+    const inspected = tapCell(state, 0);
+    expect(inspected.selectedCell).toBe(0);
+    expect(inspected.activeDigit).toBeNull();
+    const cleared = tapCell(inspected, 0);
+    expect(cleared.selectedCell).toBeNull();
 
     let stats = createEmptyPlayerStats();
     const rec1 = recordGameWin(stats, state, '2026-12-12');
@@ -649,5 +662,89 @@ describe('game-store', () => {
     expect(persisted.daily.currentStreak).toBe(2);
     expect(arePlayerStatsEqual(persisted, await loadStats(storage, '2026-12-13'))).toBe(true);
     expect(arePlayerStatsEqual(persisted, localStats)).toBe(false);
+  });
+
+  it('derives victory origin cell and contextual honor summary across pack, record, and daily wins', () => {
+    const nearWinStr =
+      '534678912672195348198342567859761423426853791713924856961537284287419635345286170';
+    const mediumEntry: PackEntry = {
+      puzzle: nearWinStr,
+      maxTech: 'LOCKED',
+      score: 120,
+      flag: 'L',
+    };
+
+    let packGame = createGameState(mediumEntry, { kind: 'pack', tier: 'medium', puzzleIndex: 11 });
+    packGame = tickTimer(packGame, 374); // 06:14
+    packGame = placeDigit(packGame, 80, 9 as Digit);
+    expect(packGame.status).toBe('won');
+    expect(findWinOriginCell(packGame)).toBe(80);
+
+    const baseStats = createEmptyPlayerStats();
+    const statsWithMedium = {
+      ...baseStats,
+      tiers: {
+        ...baseStats.tiers,
+        medium: {
+          completedCount: 12,
+          bestTimeSec: 292,
+          totalTimeSec: 5400,
+          mistakeFreeCount: 8,
+          noHintCount: 10,
+        },
+      },
+      daily: {
+        completedDates: ['2026-12-12', '2026-12-13'],
+        currentStreak: 5,
+        bestStreak: 12,
+        totalCompleted: 18,
+      },
+    };
+
+    // Clean solve beating tier average
+    const cleanSummary = buildWinSummary(packGame, statsWithMedium, {
+      isNewBest: false,
+      previousBestSec: 292,
+      previousAvgSec: 452, // 01:18 slower than 374s
+    });
+    expect(cleanSummary.headline).toBe('完美手推！');
+    expect(cleanSummary.subtitle).toContain('进阶 #12');
+    expect(cleanSummary.subtitle).toContain('L3 区块排除');
+    expect(cleanSummary.nextLabel).toBe('下一题');
+    expect(cleanSummary.chips).toEqual([
+      { tone: 'gold', text: '比本难度平均快 01:18' },
+      { tone: 'green', text: '进阶第 12 胜' },
+    ]);
+
+    // New personal best breaking previous record
+    const recordGame = { ...packGame, elapsedSec: 248 };
+    const recordSummary = buildWinSummary(recordGame, statsWithMedium, {
+      isNewBest: true,
+      previousBestSec: 292,
+      previousAvgSec: 452,
+    });
+    expect(recordSummary.headline).toBe('刷新最快纪录！');
+    expect(recordSummary.chips).toEqual([
+      { tone: 'gold', text: '突破原纪录 04:52' },
+      { tone: 'green', text: '零失误 · 无提示' },
+    ]);
+
+    // Daily challenge win
+    const dailyGame = {
+      ...packGame,
+      source: { kind: 'daily' as const, tier: 'medium' as const, puzzleIndex: 11, dateKey: '2026-12-13' },
+      hintsUsed: 1,
+    };
+    const dailySummary = buildWinSummary(dailyGame, statsWithMedium, {
+      isNewBest: false,
+      previousBestSec: 292,
+      previousAvgSec: 452,
+    });
+    expect(dailySummary.headline).toBe('今日打卡完成！');
+    expect(dailySummary.nextLabel).toBe('开始进阶新局');
+    expect(dailySummary.chips).toEqual([
+      { tone: 'gold', text: '当前连胜 5 天' },
+      { tone: 'green', text: '历史最佳 12 天' },
+    ]);
   });
 });

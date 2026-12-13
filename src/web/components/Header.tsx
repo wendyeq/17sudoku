@@ -182,15 +182,22 @@ export function Header({
           <span className={styles.timer} aria-label="已用时间">
             {formatDuration(game?.elapsedSec ?? 0)}
           </span>
-          <button
-            type="button"
-            className={styles.pauseBtn}
-            onClick={onTogglePause}
-            disabled={!game || game.status !== 'playing'}
-            aria-label={game?.isPaused ? '继续游戏' : '暂停游戏'}
-          >
-            {game?.isPaused ? '继续' : '暂停'}
-          </button>
+          {game?.status === 'won' ? (
+            <span className={styles.wonBadge} role="status">
+              <CheckIcon size={11} />
+              <span>已通关</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={styles.pauseBtn}
+              onClick={onTogglePause}
+              disabled={!game || game.status !== 'playing'}
+              aria-label={game?.isPaused ? '继续游戏' : '暂停游戏'}
+            >
+              {game?.isPaused ? '继续' : '暂停'}
+            </button>
+          )}
         </div>
       </div>
     </header>

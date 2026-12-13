@@ -1,0 +1,5 @@
+{
+  "extensionId": "hjabpfocmjbkmaemjnlkngmpmokmncpi",
+  "zipGlob": "17sudoku-ext-v*.zip",
+  "buildCmd": "npm run build:ext && npm run verify:ext && npm run zip:ext"
+}

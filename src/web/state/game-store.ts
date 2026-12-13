@@ -381,7 +381,8 @@ export function placeDigit(state: GameState, cell: number, digit: Digit): GameSt
     grid: nextGrid,
     notes: nextNotes,
     hintCandidates: null, // manual board mutation invalidates cached logical eliminations
-    selectedCell: cell,
+    selectedCell: won ? null : cell,
+    activeDigit: won ? null : state.activeDigit,
     status: won ? 'won' : 'playing',
     isPaused: won ? false : state.isPaused,
     mistakes: isWrong ? state.mistakes + 1 : state.mistakes,
@@ -466,8 +467,17 @@ export function tapCell(state: GameState, cell: number): GameState {
   if (cell < 0 || cell >= GRID_SIZE) return state;
   if (state.isPaused) return state;
 
+  if (state.status !== 'playing') {
+    const nextCell = state.selectedCell === cell ? null : cell;
+    if (state.selectedCell === nextCell && state.activeDigit === null) return state;
+    return {
+      ...state,
+      selectedCell: nextCell,
+      activeDigit: null,
+    };
+  }
+
   const selectedState = setSelectedCell(state, cell);
-  if (state.status !== 'playing') return selectedState;
 
   if (state.inputMode === 'digit-first' && state.activeDigit !== null) {
     if (state.puzzle[cell] !== 0) {
@@ -617,7 +627,8 @@ export function applyActiveHint(state: GameState): GameState {
       grid: nextGrid,
       notes: nextNotes,
       hintCandidates: new Uint16Array(res.candidates),
-      selectedCell: nextSelected,
+      selectedCell: won ? null : nextSelected,
+      activeDigit: won ? null : state.activeDigit,
       status: won ? 'won' : 'playing',
       isPaused: won ? false : state.isPaused,
       hintsUsed: state.hintsUsed + 1,
@@ -657,7 +668,8 @@ export function applyActiveHint(state: GameState): GameState {
     grid: nextGrid,
     notes: nextNotes,
     hintCandidates: new Uint16Array(res.candidates),
-    selectedCell: cell,
+    selectedCell: won ? null : cell,
+    activeDigit: won ? null : state.activeDigit,
     status: won ? 'won' : 'playing',
     isPaused: won ? false : state.isPaused,
     hintsUsed: state.hintsUsed + 1,
@@ -707,7 +719,8 @@ export function applySolutionFallbackHint(state: GameState): GameState {
     grid: nextGrid,
     notes: nextNotes,
     hintCandidates: null,
-    selectedCell: targetCell,
+    selectedCell: won ? null : targetCell,
+    activeDigit: won ? null : state.activeDigit,
     status: won ? 'won' : 'playing',
     isPaused: won ? false : state.isPaused,
     hintsUsed: state.hintsUsed + 1,

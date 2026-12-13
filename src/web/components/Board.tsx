@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
+  COL_OF,
   DIGIT_BIT,
   DIGITS,
+  ROW_OF,
   arePeers,
   cellLabel,
   maskToDigits,
@@ -13,6 +15,9 @@ import { PauseIcon } from './Icons.tsx';
 
 export interface BoardProps {
   readonly game: GameState;
+  readonly celebrateWin?: boolean;
+  readonly winOriginCell?: number | null;
+  readonly winOverlay?: ReactNode;
   readonly onCellTap: (cell: number) => void;
   readonly onResume: () => void;
 }
@@ -75,7 +80,14 @@ function buildHintHighlights(hint: ActiveHint | null): HintHighlightInfo {
   return { focusCells, placementMap, elimMap, alertCells };
 }
 
-export function Board({ game, onCellTap, onResume }: BoardProps) {
+export function Board({
+  game,
+  celebrateWin = false,
+  winOriginCell = null,
+  winOverlay = null,
+  onCellTap,
+  onResume,
+}: BoardProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const errorCells = useMemo(
     () => getErrorCells(game),
@@ -96,21 +108,27 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
     }
   }, [game.selectedCell, game.isPaused]);
 
+  const isWon = game.status === 'won';
+  const hasOverlay = game.isPaused || Boolean(winOverlay);
+  const originRow =
+    winOriginCell !== null && winOriginCell >= 0 && winOriginCell < 81 ? ROW_OF[winOriginCell]! : 4;
+  const originCol =
+    winOriginCell !== null && winOriginCell >= 0 && winOriginCell < 81 ? COL_OF[winOriginCell]! : 4;
   const highlightedDigit: number =
-    game.inputMode === 'digit-first' && game.activeDigit !== null
+    !isWon && game.inputMode === 'digit-first' && game.activeDigit !== null
       ? game.activeDigit
       : game.selectedCell !== null && game.grid[game.selectedCell] !== 0
         ? game.grid[game.selectedCell]!
         : 0;
 
   return (
-    <div className={styles.boardShell}>
+    <div className={`${styles.boardShell} ${isWon ? styles.boardWon : ''}`}>
       <div
         ref={gridRef}
         className={styles.grid}
         role="grid"
         aria-label="9×9 数独棋盘"
-        aria-hidden={game.isPaused}
+        aria-hidden={hasOverlay}
       >
         {Array.from({ length: 9 }, (_, row) => (
           <div key={row} role="row" className={styles.row}>
@@ -144,6 +162,14 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
               if (elimDigits) classNames.push(styles.hintElimCell);
               if (previewDigit !== undefined) classNames.push(styles.hintPlace);
               if (isError || isAlert) classNames.push(styles.error);
+              const showWinPulse = celebrateWin && isWon && game.selectedCell === null;
+              if (showWinPulse) classNames.push(styles.winPulse);
+
+              const cellStyle = showWinPulse
+                ? ({
+                    '--win-delay': `${Math.round(Math.hypot(row - originRow, col - originCol) * 42)}ms`,
+                  } as CSSProperties)
+                : undefined;
 
               const labelParts = [cellLabel(cell)];
               if (value !== 0) {
@@ -164,9 +190,16 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
                   data-cell={cell}
                   aria-label={labelParts.join('，')}
                   aria-selected={isSelected}
-                  disabled={game.isPaused}
-                  tabIndex={game.isPaused ? -1 : isSelected ? 0 : -1}
+                  disabled={hasOverlay}
+                  tabIndex={
+                    hasOverlay
+                      ? -1
+                      : isSelected || (game.selectedCell === null && cell === 0)
+                        ? 0
+                        : -1
+                  }
                   className={classNames.join(' ')}
+                  style={cellStyle}
                   onClick={() => onCellTap(cell)}
                 >
                   {game.isPaused ? null : value !== 0 ? (
@@ -216,7 +249,9 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
             </button>
           </div>
         </div>
-      ) : null}
+      ) : (
+        winOverlay
+      )}
     </div>
   );
 }

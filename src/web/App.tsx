@@ -80,18 +80,28 @@ import { HintBanner } from './components/HintBanner.tsx';
 import { Keypad } from './components/Keypad.tsx';
 import { SettingsDialog, type ImportFeedback } from './components/SettingsDialog.tsx';
 import { StatsDialog } from './components/StatsDialog.tsx';
-import { WinDialog } from './components/WinDialog.tsx';
+import { WinConfetti } from './components/WinConfetti.tsx';
+import { WinHonorOverlay } from './components/WinHonorOverlay.tsx';
+import { WinPanel } from './components/WinPanel.tsx';
+import { findWinOriginCell, type WinContext } from './utils/win-summary.ts';
 import styles from './App.module.css';
 
 const THEME_CYCLE: readonly ResolvedTheme[] = ['eyecare', 'dark', 'light'];
 const TIMER_SAVE_INTERVAL_SEC = 8;
+const HONOR_OVERLAY_DELAY_MS = 540;
+const EMPTY_WIN_CONTEXT: WinContext = {
+  isNewBest: false,
+  previousBestSec: null,
+  previousAvgSec: null,
+  originCell: null,
+};
 
 function readSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-type OpenDialog = null | 'stats' | 'settings' | 'win';
+type OpenDialog = null | 'stats' | 'settings';
 
 function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolean {
   if (!prev) return false;
@@ -153,9 +163,13 @@ export function App({ compactHeader = false }: AppProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
-  const [lastWinNewBest, setLastWinNewBest] = useState<boolean>(false);
+  const [winContext, setWinContext] = useState<WinContext>(EMPTY_WIN_CONTEXT);
+  const [freshWin, setFreshWin] = useState<boolean>(false);
+  const [showHonorOverlay, setShowHonorOverlay] = useState<boolean>(false);
+  const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
 
   const hydratedRef = useRef(false);
+  const honorTimerRef = useRef<number | null>(null);
   const prevGameStatusRef = useRef<GameState['status'] | null>(null);
   const gameRef = useRef<GameState | null>(game);
   gameRef.current = game;
@@ -173,6 +187,46 @@ export function App({ compactHeader = false }: AppProps) {
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
   }, []);
+
+  const clearHonorTimer = useCallback(() => {
+    if (honorTimerRef.current !== null) {
+      window.clearTimeout(honorTimerRef.current);
+      honorTimerRef.current = null;
+    }
+  }, []);
+
+  const resetWinCeremony = useCallback(() => {
+    clearHonorTimer();
+    setFreshWin(false);
+    setShowHonorOverlay(false);
+    setConfettiBurstKey(0);
+    setWinContext(EMPTY_WIN_CONTEXT);
+  }, [clearHonorTimer]);
+
+  const triggerWinCeremony = useCallback(
+    (ctx: WinContext) => {
+      clearHonorTimer();
+      setWinContext(ctx);
+      setFreshWin(true);
+      setConfettiBurstKey((k) => k + 1);
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion) {
+        setShowHonorOverlay(true);
+      } else {
+        setShowHonorOverlay(false);
+        honorTimerRef.current = window.setTimeout(() => {
+          honorTimerRef.current = null;
+          setShowHonorOverlay(true);
+        }, HONOR_OVERLAY_DELAY_MS);
+      }
+    },
+    [clearHonorTimer],
+  );
+
+  useEffect(() => clearHonorTimer, [clearHonorTimer]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -226,6 +280,7 @@ export function App({ compactHeader = false }: AppProps) {
           { kind: 'pack', tier, puzzleIndex: index },
           { settings: activeSettings },
         );
+        resetWinCeremony();
         setGame(nextGame);
       } catch (err) {
         setErrorMsg((err as Error).message || '题库加载失败');
@@ -233,7 +288,7 @@ export function App({ compactHeader = false }: AppProps) {
         setLoading(false);
       }
     },
-    [storage],
+    [storage, resetWinCeremony],
   );
 
   const startDailyGame = useCallback(async () => {
@@ -269,13 +324,14 @@ export function App({ compactHeader = false }: AppProps) {
         },
         { settings: settingsRef.current },
       );
+      resetWinCeremony();
       setGame(nextGame);
     } catch (err) {
       setErrorMsg((err as Error).message || '每日挑战加载失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [resetWinCeremony]);
 
   // Initial hydration on mount
   useEffect(() => {
@@ -314,10 +370,16 @@ export function App({ compactHeader = false }: AppProps) {
         }
 
         if (savedGame) {
-          const synced = setErrorMode(
+          let synced = setErrorMode(
             setInputMode(savedGame, loadedSettings.inputMode),
             loadedSettings.errorMode,
           );
+          if (
+            synced.status === 'won' &&
+            (synced.selectedCell !== null || synced.activeDigit !== null)
+          ) {
+            synced = { ...synced, selectedCell: null, activeDigit: null };
+          }
           if (!cancelled) {
             setGame(synced);
             setLoading(false);
@@ -416,10 +478,17 @@ export function App({ compactHeader = false }: AppProps) {
 
     if (game.status === 'won' && !game.statsRecorded) {
       const todayKey = getLocalDateKey();
+      const prevTierStats = statsRef.current.tiers[game.source.tier];
+      const previousBestSec = prevTierStats.bestTimeSec;
+      const previousAvgSec =
+        prevTierStats.completedCount > 0
+          ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
+          : null;
+      const originCell = findWinOriginCell(game);
+
       const { stats: nextStats, isNewBest } = recordGameWin(statsRef.current, game, todayKey);
       statsRef.current = nextStats;
       setStats(nextStats);
-      setLastWinNewBest(isNewBest);
       void saveMergedStats(storage, nextStats, todayKey).then((persisted) => {
         if (!arePlayerStatsEqual(statsRef.current, persisted)) {
           statsRef.current = persisted;
@@ -432,13 +501,27 @@ export function App({ compactHeader = false }: AppProps) {
       lastSavedGameRef.current = marked;
       setGame(marked);
       void saveGameState(storage, marked);
-      setOpenDialog('win');
+      triggerWinCeremony({
+        isNewBest,
+        previousBestSec,
+        previousAvgSec,
+        originCell,
+      });
       return;
     }
 
     if (game.status === 'won' && prevStatus === 'playing') {
-      setLastWinNewBest(false);
-      setOpenDialog('win');
+      const prevTierStats = statsRef.current.tiers[game.source.tier];
+      const previousAvgSec =
+        prevTierStats.completedCount > 0
+          ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
+          : null;
+      triggerWinCeremony({
+        isNewBest: false,
+        previousBestSec: prevTierStats.bestTimeSec,
+        previousAvgSec,
+        originCell: findWinOriginCell(game),
+      });
     }
 
     const lastSaved = lastSavedGameRef.current;
@@ -452,7 +535,7 @@ export function App({ compactHeader = false }: AppProps) {
 
     lastSavedGameRef.current = game;
     void saveGameState(storage, game);
-  }, [game, storage]);
+  }, [game, storage, triggerWinCeremony]);
 
   // 1-second game timer
   useEffect(() => {
@@ -538,6 +621,12 @@ export function App({ compactHeader = false }: AppProps) {
         return;
       }
 
+      if (e.key === 'Escape' && showHonorOverlay) {
+        e.preventDefault();
+        setShowHonorOverlay(false);
+        return;
+      }
+
       if (currentGame.isPaused || currentGame.status !== 'playing') return;
 
       if (e.key >= '1' && e.key <= '9') {
@@ -614,7 +703,7 @@ export function App({ compactHeader = false }: AppProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openDialog]);
+  }, [openDialog, showHonorOverlay]);
 
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
     setSettings((prev) => ({ ...prev, theme }));
@@ -659,6 +748,11 @@ export function App({ compactHeader = false }: AppProps) {
     const excludeIdx = game.source.kind === 'pack' ? game.source.puzzleIndex : undefined;
     void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
   }, [game, startTierGame]);
+
+  const handleRestartGame = useCallback(() => {
+    resetWinCeremony();
+    setGame((prev) => (prev ? restartGame(prev) : prev));
+  }, [resetWinCeremony]);
 
   const handleResetStats = useCallback(() => {
     const empty = createEmptyPlayerStats();
@@ -749,6 +843,7 @@ export function App({ compactHeader = false }: AppProps) {
   return (
     <div className={styles.page}>
       <main className={styles.shell}>
+        <WinConfetti burstKey={confettiBurstKey} theme={resolvedTheme} />
         <Header
           game={game}
           activeTier={activeTier}
@@ -789,6 +884,20 @@ export function App({ compactHeader = false }: AppProps) {
           <>
             <Board
               game={game}
+              celebrateWin={freshWin}
+              winOriginCell={winContext.originCell}
+              winOverlay={
+                game.status === 'won' && showHonorOverlay ? (
+                  <WinHonorOverlay
+                    game={game}
+                    stats={stats}
+                    winContext={winContext}
+                    loading={loading}
+                    onNextPuzzle={handleNewGame}
+                    onDismissToBoard={() => setShowHonorOverlay(false)}
+                  />
+                ) : null
+              }
               onCellTap={(cell) => setGame((prev) => (prev ? tapCell(prev, cell) : prev))}
               onResume={() => setGame((prev) => (prev ? setPaused(prev, false) : prev))}
             />
@@ -807,34 +916,49 @@ export function App({ compactHeader = false }: AppProps) {
               />
             ) : null}
 
-            <Keypad
-              game={game}
-              onPressDigit={(digit) =>
-                setGame((prev) => (prev ? pressDigit(prev, digit) : prev))
-              }
-              onUndo={() => setGame((prev) => (prev ? undo(prev) : prev))}
-              onRedo={() => setGame((prev) => (prev ? redo(prev) : prev))}
-              onErase={() =>
-                setGame((prev) =>
-                  prev && prev.selectedCell !== null
-                    ? eraseCell(prev, prev.selectedCell)
-                    : prev,
-                )
-              }
-              onToggleNotes={() =>
-                setGame((prev) => (prev ? toggleNotesMode(prev) : prev))
-              }
-              onFillNotes={() =>
-                setGame((prev) => (prev ? fillLegalNotes(prev) : prev))
-              }
-              onStepHint={() =>
-                setGame((prev) => (prev ? requestStepHint(prev) : prev))
-              }
-              onPlacementHint={() =>
-                setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
-              }
-              onChangeInputMode={handleChangeInputMode}
-            />
+            {game.status === 'won' ? (
+              <WinPanel
+                game={game}
+                stats={stats}
+                isNewBest={winContext.isNewBest}
+                honorOverlayOpen={showHonorOverlay}
+                autoFocusNext={freshWin}
+                loading={loading}
+                onNextPuzzle={handleNewGame}
+                onRestartGame={handleRestartGame}
+                onOpenStats={() => setOpenDialog('stats')}
+                onDismissHonor={() => setShowHonorOverlay(false)}
+              />
+            ) : (
+              <Keypad
+                game={game}
+                onPressDigit={(digit) =>
+                  setGame((prev) => (prev ? pressDigit(prev, digit) : prev))
+                }
+                onUndo={() => setGame((prev) => (prev ? undo(prev) : prev))}
+                onRedo={() => setGame((prev) => (prev ? redo(prev) : prev))}
+                onErase={() =>
+                  setGame((prev) =>
+                    prev && prev.selectedCell !== null
+                      ? eraseCell(prev, prev.selectedCell)
+                      : prev,
+                  )
+                }
+                onToggleNotes={() =>
+                  setGame((prev) => (prev ? toggleNotesMode(prev) : prev))
+                }
+                onFillNotes={() =>
+                  setGame((prev) => (prev ? fillLegalNotes(prev) : prev))
+                }
+                onStepHint={() =>
+                  setGame((prev) => (prev ? requestStepHint(prev) : prev))
+                }
+                onPlacementHint={() =>
+                  setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
+                }
+                onChangeInputMode={handleChangeInputMode}
+              />
+            )}
           </>
         ) : null}
 
@@ -863,22 +987,10 @@ export function App({ compactHeader = false }: AppProps) {
         onChangeTheme={handleChangeTheme}
         onChangeErrorMode={handleChangeErrorMode}
         onChangeInputMode={handleChangeInputMode}
-        onRestartGame={() =>
-          setGame((prev) => (prev ? restartGame(prev) : prev))
-        }
+        onRestartGame={handleRestartGame}
         onClearCache={() => void handleClearCache()}
         onExportProgress={handleExportProgress}
         onImportProgress={handleImportProgress}
-      />
-
-      <WinDialog
-        open={openDialog === 'win'}
-        game={game}
-        stats={stats}
-        isNewBest={lastWinNewBest}
-        onClose={() => setOpenDialog((cur) => (cur === 'win' ? null : cur))}
-        onNextPuzzle={handleNewGame}
-        onOpenStats={() => setOpenDialog('stats')}
       />
     </div>
   );
