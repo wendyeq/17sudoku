@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>隐私政策 · Privacy Policy — 17 Sudoku · 纯逻辑数独</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      :root {
+        --bg: #f4efe2;
+        --surface: #faf7ee;
+        --border: #dfd7c4;
+        --text: #222019;
+        --muted: #5b5547;
+        --accent: #276e57;
+        --accent-soft: #e4f0ea;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f141d;
+          --surface: #161e2b;
+          --border: #2a3548;
+          --text: #ecf1f8;
+          --muted: #9eb0c8;
+          --accent: #68c5a0;
+          --accent-soft: rgba(104, 197, 160, 0.14);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
+          'Microsoft YaHei', sans-serif;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 40px 20px 64px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 36px 32px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .brand img {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+      }
+      .brand-name {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--accent);
+      }
+      h1 {
+        font-size: 26px;
+        line-height: 1.3;
+        margin: 0 0 8px;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 28px;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 28px 0 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      ul {
+        margin: 0 0 14px;
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 8px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12.5px;
+        font-weight: 700;
+        margin-bottom: 14px;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .footer {
+        margin-top: 28px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        font-size: 14px;
+      }
+      @media (max-width: 600px) {
+        .card {
+          padding: 24px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <article class="card">
+        <div class="brand">
+          <img src="./icons/icon-128.png" alt="17 Sudoku" />
+          <span class="brand-name">17 Sudoku · 纯逻辑数独</span>
+        </div>
+        <h1>隐私政策 / Privacy Policy</h1>
+        <p class="meta">最后更新 / Last Updated: 2026-12-13</p>
+        <div class="badge">100% 离线运行 · 零数据收集 · Zero Data Collection</div>
+
+        <h2>中文说明</h2>
+        <p>
+          <strong>17 Sudoku · 纯逻辑数独</strong> 是一款完全离线运行的浏览器侧边栏数独扩展。我们高度尊重您的隐私，产品在设计之初即确保不收集任何个人数据。
+        </p>
+        <ul>
+          <li>
+            <strong>不收集任何个人数据</strong>：本扩展不会收集、上传、出售或向任何第三方共享您的个人身份信息、浏览历史、网页内容、点击行为或使用遥测数据。
+          </li>
+          <li>
+            <strong>最小权限与零网络请求</strong>：本扩展仅申请 <code>sidePanel</code> 与
+            <code>storage</code> 两项权限，不申请任何网站访问权限（无
+            <code>host_permissions</code>、无 <code>content_scripts</code>），内置全部 4,000 道题库与推理引擎，运行过程不发起任何外部网络请求，不含广告与第三方统计脚本。
+          </li>
+          <li>
+            <strong>仅限本机与浏览器内置同步存储</strong>：您正在进行的数独残局快照仅保存在本机浏览器本地存储中；主题偏好、输入模式、纠错模式、通关统计（局数、最佳用时、每日挑战打卡日期）以及压缩后的已做题号位图（满载约 760 字节）通过浏览器自带的
+            <code>chrome.storage.sync</code> 在您自己登录的 Chrome 设备间同步。开发者无法访问或查看上述任何数据。
+          </li>
+          <li>
+            <strong>网页试玩版数据独立</strong>：在线试玩页（<a href="./">wendyeq.github.io/17sudoku</a>）仅使用当前浏览器的本地存储（<code>localStorage</code>），不会与 Chrome 扩展自动同步；如需跨端迁移进度，可在「偏好设置」中使用 JSON 导出与无损合并导入功能。
+          </li>
+          <li>
+            <strong>数据删除</strong>：您可随时在扩展内点击「重置统计」清除记录，或通过卸载扩展彻底删除所有本地数据。
+          </li>
+          <li>
+            <strong>联系方式</strong>：如对本隐私政策有任何疑问，请通过
+            <a href="https://github.com/wendyeq/17sudoku/issues" rel="noopener noreferrer">GitHub Issues</a>
+            联系开发者。
+          </li>
+        </ul>
+
+        <h2>English</h2>
+        <p>
+          <strong>17 Sudoku · 纯逻辑数独</strong> is a fully offline Sudoku puzzle Chrome extension. We respect your privacy and designed the extension to operate completely without collecting personal data.
+        </p>
+        <ul>
+          <li>
+            <strong>No Data Collection</strong>: We do not collect, transmit to external servers, sell, or share any personal information, browsing history, webpage content, analytics, or telemetry.
+          </li>
+          <li>
+            <strong>Minimal Permissions &amp; Zero Network Requests</strong>: The extension requests only the <code>sidePanel</code> and <code>storage</code> permissions, with zero <code>host_permissions</code> and zero <code>content_scripts</code>. All 4,000 puzzles and the logical hint engine are bundled offline inside the extension, with no ads, trackers, or external network requests.
+          </li>
+          <li>
+            <strong>Local &amp; Browser-Synced Storage Only</strong>: Your active puzzle board snapshot is stored locally on your device. Display/input preferences, game statistics (completed counts, best times, daily challenge dates), and a compact played-puzzle bitset (~760 bytes max) are stored via Chrome's built-in <code>chrome.storage.sync</code> so they can sync across your own signed-in Chrome browsers. If sync storage is unavailable, data stays in local browser storage. The developer has no access to any of this data.
+          </li>
+          <li>
+            <strong>Standalone Web Demo</strong>: The online try-out demo (<a href="./">wendyeq.github.io/17sudoku</a>) stores data solely in your browser's local storage and does not automatically sync with the Chrome extension. You can manually transfer progress via JSON export and lossless merge import in Settings.
+          </li>
+          <li>
+            <strong>Data Deletion</strong>: You can reset your statistics inside the extension at any time, or uninstall the extension to remove all stored data.
+          </li>
+          <li>
+            <strong>Contact</strong>: For questions about this privacy policy, please open an issue at
+            <a href="https://github.com/wendyeq/17sudoku/issues" rel="noopener noreferrer">github.com/wendyeq/17sudoku/issues</a>.
+          </li>
+        </ul>
+
+        <div class="footer">
+          <a href="./">← 返回在线试玩 / Back to Online Demo</a>
+          <a href="https://github.com/wendyeq/17sudoku" rel="noopener noreferrer">GitHub 仓库 / Repository</a>
+        </div>
+      </article>
+    </main>
+  </body>
+</html>

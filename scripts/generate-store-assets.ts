@@ -433,11 +433,11 @@ async function captureAllRealUi(chromeBin: string): Promise<void> {
       waitMs: 350,
     });
 
-    // SettingsDialog scrolled cleanly to show shortcuts + JSON backup + offline 4000 puzzles SHA-256 verification
+    // SettingsDialog scrolled cleanly to align the "纠错模式" section at the top with full bottom visibility
     await captureScenario(port, server.url, {
       name: 'panel-settings-dialog',
       width: 400,
-      height: 760,
+      height: 786,
       seedLocal: { [KEY_GAME]: serializeGameState(stDark) },
       seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats },
       afterLoadJs: `(() => {
@@ -445,10 +445,13 @@ async function captureAllRealUi(chromeBin: string): Promise<void> {
         setTimeout(() => {
           const dialog = document.querySelector('dialog[open]');
           if (!dialog) return;
-          for (const el of dialog.querySelectorAll('*')) {
-            if (el.scrollHeight > el.clientHeight) {
-              el.scrollTop = el.scrollHeight - el.clientHeight;
-            }
+          const scroller = Array.from(dialog.querySelectorAll('*')).find(el => el.scrollHeight > el.clientHeight);
+          if (!scroller) return;
+          const errGroup = Array.from(scroller.children).find(el => el.textContent?.includes('纠错模式'));
+          if (errGroup instanceof HTMLElement) {
+            scroller.scrollTop = Math.max(0, errGroup.offsetTop - 8);
+          } else {
+            scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
           }
         }, 120);
       })()`,
@@ -884,8 +887,8 @@ function buildSlide02Html(): string {
     position: relative;
   }
   .panel-frame {
-    width: 416px;
-    height: 716px;
+    width: 408px;
+    height: 718px;
     border-radius: 22px;
     overflow: hidden;
     background: #ede8d9;
@@ -895,7 +898,7 @@ function buildSlide02Html(): string {
     flex-direction: column;
   }
   .panel-frame img {
-    width: 416px;
+    width: 408px;
     height: auto;
     display: block;
   }
@@ -1194,14 +1197,12 @@ function buildSlide04Html(): string {
     <div class="trio-stage">
       <div class="shot-card shot-side">
         <img src="file://${RAW_DIR}/panel-light-active.png" />
-        <div class="cap cap-light">经典亮色主题</div>
       </div>
       <div class="shot-card shot-center">
         <img src="file://${RAW_DIR}/panel-stats-dialog.png" />
       </div>
       <div class="shot-card shot-side">
         <img src="file://${RAW_DIR}/panel-dark-active.png" />
-        <div class="cap cap-dark">夜间暗黑主题</div>
       </div>
     </div>
   </body></html>`;
@@ -1284,8 +1285,8 @@ function buildSlide05Html(): string {
     align-items: center;
   }
   .panel-frame {
-    width: 392px;
-    height: 716px;
+    width: 378px;
+    height: 742px;
     border-radius: 22px;
     overflow: hidden;
     background: #0f141d;
@@ -1293,7 +1294,7 @@ function buildSlide05Html(): string {
     box-shadow: 0 32px 72px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
   }
   .panel-frame img {
-    width: 392px;
+    width: 378px;
     height: auto;
     display: block;
   }

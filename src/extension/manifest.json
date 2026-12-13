@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "17 Sudoku · 纯逻辑数独",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "离线极简纯逻辑数独侧边栏：4 档 4000 道精选与 17 提示题库、双模式输入、逐步逻辑提示与每日挑战。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "sidePanel"],

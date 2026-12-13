@@ -46,6 +46,9 @@ Chinese (Simplified) — with English listing below
 隐私与离线承诺
 本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的当前棋局进度仅保存在本地，主题偏好、通关统计与已做题号记录（压缩位图）可随浏览器账号在你的设备间同步。
 
+在线试玩
+安装前可先在网页版试玩：https://wendyeq.github.io/17sudoku/（网页试玩版与 Chrome 扩展数据相互独立，不会自动同步；如需迁移进度，可在设置中使用 JSON 导出与无损合并导入）。
+
 ---
 
 ### English Store Listing
@@ -75,6 +78,9 @@ How to Use
 Privacy & Offline First
 Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences, completion stats, and a compact played-puzzle bitset can sync across your own signed-in Chrome browsers.
 
+Online Try-Out Demo
+Try the puzzle engine directly in your browser before installing: https://wendyeq.github.io/17sudoku/ (Note: web demo storage is separate and does not automatically sync with the Chrome extension; you can manually transfer progress via JSON export/import in Settings.)
+
 ---
 
 ## Graphics & Assets
@@ -94,9 +100,12 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 | Marquee Promo Tile [OPTIONAL] | 1400×560 PNG (24-bit RGB) | ✅ Ready | `store-assets/promo-marquee-1400x560.png` |
 
 ### Screenshot Notes
-- Capture the extension running inside Chrome's real Side Panel alongside a clean neutral webpage so reviewers and users clearly see the side-by-side experience.
-- Highlight the step-by-step logical hint banner (eliminations & placement preview) in Screenshot 2.
-- Showcase the Stats modal with Daily Challenge streak and 4-tier records in Screenshot 3.
+- `01-sidepanel-hero.png`: Real extension running inside Chrome's Side Panel alongside a clean reading article (Warm Eye-Care theme + highlighted toolbar icon).
+- `02-logical-hints.png`: Step-by-step logical hint banner (Locked Candidates Pointing) highlighting focus cells (purple), eliminations (red), and placement controls (green).
+- `03-puzzles-and-notes.png`: Classic 17-clue puzzle in Light theme with Digit-First locked mode (`7`), smart candidate highlights, and 4,000-puzzle feature highlights.
+- `04-themes-and-daily.png`: Three-theme comparison (Light, Eye-Care with Stats modal & Daily Challenge streak, Dark).
+- `05-offline-privacy.png`: Dark theme Settings modal showing keyboard shortcuts, JSON lossless backup/restore, SHA-256 offline pack verification, and minimal permissions (`sidePanel` + `storage`).
+- Regenerate all assets from the latest `dist-ext/` build anytime via `npx tsx scripts/generate-store-assets.ts`.
 
 ---
 
@@ -147,7 +156,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 ## Privacy Policy (Ready-to-Host Text)
 
 **Privacy Policy URL** [REQUIRED before publishing]
-`https://<your-domain-or-github-pages>/17sudoku/privacy`（发布前请部署下方隐私政策正文并填入可公开访问的真实 URL）
+`https://wendyeq.github.io/17sudoku/privacy.html`（已生成静态页 `public/privacy.html`，推送 `main` 后由 GitHub Pages 自动部署生效）
 
 > **Privacy Policy — 17 Sudoku · 纯逻辑数独**
 >
@@ -157,7 +166,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 > - **Local & Browser-Synced Storage Only**: Your active puzzle board snapshot is stored locally in your browser. Your display/input preferences, game statistics (completed counts, best times, daily challenge dates), and a compact played-puzzle bitset are stored using your browser's built-in sync storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
 > - **No Network Requests**: All 4,000 puzzles and the logical hint engine are bundled offline inside the extension. The extension never contacts external servers.
 > - **Data Deletion**: You can reset your statistics inside the extension at any time, or remove all stored data completely by uninstalling the extension.
-> - **Contact**: For questions about this privacy policy, please contact `<your-support-email@example.com>`.
+> - **Contact**: For questions about this privacy policy, please open an issue at `https://github.com/wendyeq/17sudoku/issues`.
 
 ---
 
@@ -167,7 +176,8 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 - **Regions**: All regions
 - **Publisher Name** [REQUIRED]: *(Fill before submission)*
 - **Contact Email** [REQUIRED]: *(Fill monitored developer email before submission)*
-- **Support URL / Homepage URL** [RECOMMENDED]: *(Fill GitHub repo or support site URL)*
+- **Homepage URL (Online Demo)** [RECOMMENDED]: `https://wendyeq.github.io/17sudoku/` *(网页版试玩地址；与扩展端数据独立，不同步)*
+- **Support URL** [RECOMMENDED]: `https://github.com/wendyeq/17sudoku/issues`
 
 ---
 
@@ -175,7 +185,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| `0.1.0` | 2026-12-12 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Light/Dark/Eye-Care themes. | Draft |
+| `1.0.0` | 2026-12-13 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Auto/Eye-Care/Dark/Light themes, Chrome Sync for preferences/stats/played bitset, and lossless JSON progress backup. | Ready |
 
 ---
 
@@ -195,9 +205,11 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 - [x] Release ZIP generated cleanly via `npm run zip:ext` with `manifest.json` at archive root and excluding `.git/`, `node_modules/`, `.env`, `CHROMEWEBSTORE.md`, `.DS_Store`, `*.map`
 
 ### Store Dashboard & Assets (Complete Before Clicking "Submit")
-- [ ] Capture and upload at least 1–3 real screenshots (`1280×800` or `640×400`)
-- [ ] Optionally design and upload a `440×280` small promo tile
-- [ ] Host the Privacy Policy text above at a live HTTPS URL and paste into CWS Dashboard
-- [ ] Fill Publisher Name and monitored Contact Email in CWS Dashboard
+- [x] Generate & visually verify 5 store screenshots (`1280×800`, 24-bit RGB PNG) in `store-assets/`
+- [x] Generate & visually verify Small Promo Tile (`440×280`) & Marquee Promo Tile (`1400×560`) + CWS safe-padded `store-icon-128.png`
+- [x] Prepare static bilingual Privacy Policy page (`public/privacy.html` → `https://wendyeq.github.io/17sudoku/privacy.html`)
+- [ ] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
+- [ ] Upload `17sudoku-ext-v1.0.0.zip` and all 8 visual assets from `store-assets/` to Chrome Web Store Dashboard
+- [ ] Fill Publisher Name, monitored Contact Email, Homepage URL (`https://wendyeq.github.io/17sudoku/`), Support URL, and Privacy Policy URL (`https://wendyeq.github.io/17sudoku/privacy.html`)
 - [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab
 - [ ] Manually test the unpacked `dist-ext/` build in Chrome (`chrome://extensions` → Load unpacked) across Light/Dark/Eye-Care themes, daily challenge, hints, reload persistence, and zero console errors

@@ -56,7 +56,7 @@
   --cell-note-active: light-dark(#4a2700, #fef3c7);
   --cell-note-active-bg: light-dark(#f3cf86, #735116);
 
-  --cell-peer-bg: light-dark(#f1ecdf, #1b2434);
+  --cell-peer-bg: light-dark(#f1ecdf, #212c40);
   --cell-same-bg: light-dark(#f3cf86, #664815);
   --cell-same-ring: light-dark(rgba(173, 102, 12, 0.48), rgba(245, 190, 74, 0.72));
   --cell-same-given-text: light-dark(#3f2203, #fef3c7);
