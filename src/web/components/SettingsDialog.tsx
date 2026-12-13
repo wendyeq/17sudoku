@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { PackManifest } from '../../core/types.ts';
 import type {
   ErrorCheckMode,
@@ -7,6 +8,11 @@ import type {
 } from '../state/game-store.ts';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './SettingsDialog.module.css';
+
+export interface ImportFeedback {
+  readonly ok: boolean;
+  readonly message: string;
+}
 
 export interface SettingsDialogProps {
   readonly open: boolean;
@@ -19,6 +25,8 @@ export interface SettingsDialogProps {
   readonly onChangeInputMode: (mode: InputMode) => void;
   readonly onRestartGame: () => void;
   readonly onClearCache: () => void;
+  readonly onExportProgress: () => void;
+  readonly onImportProgress: (file: File) => Promise<ImportFeedback>;
 }
 
 const THEMES: readonly { readonly id: ThemeMode; readonly label: string }[] = [
@@ -38,7 +46,37 @@ export function SettingsDialog({
   onChangeInputMode,
   onRestartGame,
   onClearCache,
+  onExportProgress,
+  onImportProgress,
 }: SettingsDialogProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [feedback, setFeedback] = useState<ImportFeedback | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setFeedback(null);
+      setImporting(false);
+    }
+  }, [open]);
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Reset input value so re-selecting the same file still fires onChange
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    setFeedback(null);
+    try {
+      const result = await onImportProgress(file);
+      setFeedback(result);
+    } catch {
+      setFeedback({ ok: false, message: '读取备份文件失败，请重试。' });
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <ModalDialog open={open} title="偏好设置" onClose={onClose}>
       <div className={styles.group}>
@@ -139,6 +177,46 @@ export function SettingsDialog({
             <span>撤销 / 暂停与继续</span>
           </li>
         </ul>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>进度备份与迁移</div>
+        <div className={styles.actionRow}>
+          <button
+            type="button"
+            className={styles.outlineBtn}
+            onClick={onExportProgress}
+          >
+            导出进度 (JSON)
+          </button>
+          <button
+            type="button"
+            className={styles.outlineBtn}
+            disabled={importing}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {importing ? '导入中…' : '导入进度 (JSON)'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className={styles.hiddenInput}
+            aria-label="选择进度备份 JSON 文件"
+            onChange={(e) => void handleFileChange(e)}
+          />
+        </div>
+        {feedback ? (
+          <p
+            className={`${styles.feedback} ${feedback.ok ? styles.feedbackOk : styles.feedbackErr}`}
+            role={feedback.ok ? 'status' : 'alert'}
+          >
+            {feedback.message}
+          </p>
+        ) : null}
+        <p className={styles.desc}>
+          导出偏好设置、通关统计与已做题号；导入时与当前记录无损合并，不影响正在进行的棋盘。
+        </p>
       </div>
 
       <div className={styles.group}>

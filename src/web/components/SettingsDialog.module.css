@@ -109,3 +109,25 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.hiddenInput {
+  display: none;
+}
+
+.feedback {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.feedbackOk {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.feedbackErr {
+  background: var(--error-bg);
+  color: var(--error-text);
+}

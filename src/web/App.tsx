@@ -50,6 +50,13 @@ import {
   saveStats,
 } from './state/persistence.ts';
 import {
+  MAX_BACKUP_BYTES,
+  applyProgressBackup,
+  buildBackupFilename,
+  parseProgressBackup,
+  serializeProgressBackup,
+} from './state/backup.ts';
+import {
   arePlayedProgressEqual,
   createEmptyPlayedProgress,
   decodePlayedProgress,
@@ -61,7 +68,7 @@ import { Board } from './components/Board.tsx';
 import { Header } from './components/Header.tsx';
 import { HintBanner } from './components/HintBanner.tsx';
 import { Keypad } from './components/Keypad.tsx';
-import { SettingsDialog } from './components/SettingsDialog.tsx';
+import { SettingsDialog, type ImportFeedback } from './components/SettingsDialog.tsx';
 import { StatsDialog } from './components/StatsDialog.tsx';
 import { WinDialog } from './components/WinDialog.tsx';
 import styles from './App.module.css';
@@ -588,6 +595,73 @@ export function App({ compactHeader = false }: AppProps) {
     showToast('已清理离线分片缓存，下次切换难度时将重新校验加载');
   }, [showToast]);
 
+  const handleExportProgress = useCallback(() => {
+    const json = serializeProgressBackup({
+      settings: settingsRef.current,
+      stats: statsRef.current,
+      played: playedProgressRef.current,
+    });
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildBackupFilename(getLocalDateKey());
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已导出进度备份文件');
+  }, [showToast]);
+
+  const handleImportProgress = useCallback(
+    async (file: File): Promise<ImportFeedback> => {
+      if (file.size > MAX_BACKUP_BYTES) {
+        return {
+          ok: false,
+          message: '备份文件过大（超过 1 MB），请确认选择的是 17 Sudoku 备份文件。',
+        };
+      }
+      const text = await file.text();
+      const todayKey = getLocalDateKey();
+      const parsed = parseProgressBackup(text, todayKey);
+      if (!parsed.ok) {
+        return { ok: false, message: parsed.error };
+      }
+
+      const applied = await applyProgressBackup(
+        storage,
+        {
+          stats: statsRef.current,
+          played: playedProgressRef.current,
+        },
+        parsed.backup,
+        todayKey,
+      );
+
+      settingsRef.current = applied.settings;
+      statsRef.current = applied.stats;
+      playedProgressRef.current = applied.played;
+
+      applyThemeToDocument(applied.settings.theme);
+      setSettings(applied.settings);
+      setStats(applied.stats);
+      setPlayedProgress(applied.played);
+      setGame((prev) =>
+        prev
+          ? setErrorMode(
+              setInputMode(prev, applied.settings.inputMode),
+              applied.settings.errorMode,
+            )
+          : prev,
+      );
+
+      const message = `导入成功：已合并设置、战绩与已做题号（共 ${applied.totalPlayedCount} 题）`;
+      showToast(message);
+      return { ok: true, message };
+    },
+    [storage, showToast],
+  );
+
   const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
   const isDaily = game?.source.kind === 'daily';
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
@@ -711,6 +785,8 @@ export function App({ compactHeader = false }: AppProps) {
           setGame((prev) => (prev ? restartGame(prev) : prev))
         }
         onClearCache={() => void handleClearCache()}
+        onExportProgress={handleExportProgress}
+        onImportProgress={handleImportProgress}
       />
 
       <WinDialog
