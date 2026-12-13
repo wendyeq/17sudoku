@@ -90,6 +90,12 @@
   gap: 8px;
 }
 
+.actionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .outlineBtn {
   height: 32px;
   padding: 0 12px;
@@ -108,6 +114,65 @@
 .outlineBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.outlineBtnActive {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.primaryBtn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.textTransferBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.textArea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-muted);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.textArea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .textArea {
+    /* Prevent iOS Safari auto-zoom on textarea focus */
+    font-size: 16px;
+  }
 }
 
 .hiddenInput {

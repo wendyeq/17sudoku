@@ -163,6 +163,12 @@ function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolea
   );
 }
 
+const THEME_BG_COLOR: Record<ResolvedTheme, string> = {
+  eyecare: '#ede8d9',
+  dark: '#0f141d',
+  light: '#f5f5f2',
+};
+
 function applyThemeToDocument(theme: ThemeMode): void {
   const root = document.documentElement;
   if (theme === 'auto') {
@@ -176,6 +182,16 @@ function applyThemeToDocument(theme: ThemeMode): void {
       'content',
       theme === 'auto' ? 'light dark' : theme === 'dark' ? 'dark' : 'light',
     );
+  }
+  const lightThemeMeta = document.querySelector('meta[name="theme-color"][data-scheme="light"]');
+  const darkThemeMeta = document.querySelector('meta[name="theme-color"][data-scheme="dark"]');
+  if (theme === 'auto') {
+    lightThemeMeta?.setAttribute('content', THEME_BG_COLOR.eyecare);
+    darkThemeMeta?.setAttribute('content', THEME_BG_COLOR.dark);
+  } else {
+    const color = THEME_BG_COLOR[theme];
+    lightThemeMeta?.setAttribute('content', color);
+    darkThemeMeta?.setAttribute('content', color);
   }
 }
 
@@ -980,13 +996,17 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     showToast('已清理离线分片缓存，下次切换难度时将重新校验加载');
   }, [showToast]);
 
-  const handleExportProgress = useCallback(() => {
-    const json = serializeProgressBackup({
+  const buildCurrentProgressJson = useCallback(() => {
+    return serializeProgressBackup({
       settings: settingsRef.current,
       stats: statsRef.current,
       played: playedProgressRef.current,
       solved: solvedProgressRef.current,
     });
+  }, []);
+
+  const handleExportProgress = useCallback(() => {
+    const json = buildCurrentProgressJson();
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -997,17 +1017,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('已导出进度备份文件');
-  }, [showToast]);
+  }, [buildCurrentProgressJson, showToast]);
 
-  const handleImportProgress = useCallback(
-    async (file: File): Promise<ImportFeedback> => {
-      if (file.size > MAX_BACKUP_BYTES) {
-        return {
-          ok: false,
-          message: '备份文件过大（超过 1 MB），请确认选择的是 17 Sudoku 备份文件。',
-        };
-      }
-      const text = await file.text();
+  const handleImportProgressText = useCallback(
+    async (text: string): Promise<ImportFeedback> => {
       const todayKey = getLocalDateKey();
       const parsed = parseProgressBackup(text, todayKey);
       if (!parsed.ok) {
@@ -1052,6 +1065,20 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       return { ok: true, message };
     },
     [storage, showToast],
+  );
+
+  const handleImportProgress = useCallback(
+    async (file: File): Promise<ImportFeedback> => {
+      if (file.size > MAX_BACKUP_BYTES) {
+        return {
+          ok: false,
+          message: '备份文件过大（超过 1 MB），请确认选择的是 17 Sudoku 备份文件。',
+        };
+      }
+      const text = await file.text();
+      return handleImportProgressText(text);
+    },
+    [handleImportProgressText],
   );
 
   const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
@@ -1224,6 +1251,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         onClearCache={() => void handleClearCache()}
         onExportProgress={handleExportProgress}
         onImportProgress={handleImportProgress}
+        onGetProgressText={buildCurrentProgressJson}
+        onImportProgressText={handleImportProgressText}
       />
     </div>
   );

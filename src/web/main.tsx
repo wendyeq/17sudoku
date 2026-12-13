@@ -15,6 +15,14 @@ if (isStandalone) {
   document.documentElement.dataset.standalone = 'true';
 }
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // Ignore registration failures in restricted or non-secure contexts
+    });
+  });
+}
+
 const container = document.getElementById('root');
 if (!container) {
   throw new Error('Root element #root not found');

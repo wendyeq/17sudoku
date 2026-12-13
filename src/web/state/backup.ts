@@ -137,18 +137,22 @@ export function parseProgressBackup(
   jsonText: string,
   todayDateKey: string = getLocalDateKey(),
 ): ParseBackupResult {
-  if (typeof jsonText !== 'string' || jsonText.trim().length === 0) {
-    return { ok: false, error: '备份文件为空。' };
+  if (typeof jsonText !== 'string') {
+    return { ok: false, error: '备份内容为空。' };
   }
-  if (new TextEncoder().encode(jsonText).byteLength > MAX_BACKUP_BYTES) {
-    return { ok: false, error: '备份文件过大（超过 1 MB），请确认选择的是 17 Sudoku 备份文件。' };
+  const normalized = jsonText.replace(/^\uFEFF/, '').trim();
+  if (normalized.length === 0) {
+    return { ok: false, error: '备份内容为空。' };
+  }
+  if (new TextEncoder().encode(normalized).byteLength > MAX_BACKUP_BYTES) {
+    return { ok: false, error: '备份内容过大（超过 1 MB），请确认是 17 Sudoku 备份数据。' };
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(jsonText);
+    parsed = JSON.parse(normalized);
   } catch {
-    return { ok: false, error: '文件不是有效的 JSON 格式。' };
+    return { ok: false, error: '内容不是有效的 JSON 格式。' };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {

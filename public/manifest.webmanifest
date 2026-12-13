@@ -1,0 +1,27 @@
+{
+  "name": "17 Sudoku · 纯逻辑数独",
+  "short_name": "17 Sudoku",
+  "description": "纯逻辑 17 提示数独，支持离线游玩与逐步技巧推理。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ede8d9",
+  "theme_color": "#ede8d9",
+  "icons": [
+    {
+      "src": "./icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

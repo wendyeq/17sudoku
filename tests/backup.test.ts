@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ChromeStorageAdapter,
   type ChromeStorageAreaLike,
 } from '../src/extension/chrome-storage.ts';
+import { copyTextToClipboard } from '../src/web/utils/clipboard.ts';
 import {
   BACKUP_APP_ID,
   BACKUP_VERSION,
@@ -499,5 +500,46 @@ describe('progress backup export & import', () => {
       solved: { version: 99, clue17: 123 },
     });
     expect(parseProgressBackup(badSolvedJson, '2026-12-13').ok).toBe(false);
+  });
+
+  it('accepts UTF-8 BOM and surrounding whitespace when importing pasted backup text', () => {
+    const json = serializeProgressBackup({
+      settings: { theme: 'eyecare', inputMode: 'cell-first', errorMode: 'conflict' },
+      stats: createEmptyPlayerStats(),
+      played: {
+        indices: { easy: [2], medium: [], hard: [], clue17: [7] },
+        cycles: createEmptyCycles(),
+      },
+      solved: { clue17: [7] },
+    });
+
+    const parsed = parseProgressBackup(`\uFEFF\n  ${json}  \n`, '2026-12-13');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.played.indices.easy).toEqual([2]);
+    expect(parsed.backup.solved.clue17).toEqual([7]);
+  });
+});
+
+describe('copyTextToClipboard', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses navigator.clipboard.writeText when available', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const ok = await copyTextToClipboard('{"app":"17sudoku"}');
+    expect(ok).toBe(true);
+    expect(writeText).toHaveBeenCalledWith('{"app":"17sudoku"}');
+  });
+
+  it('returns false cleanly when clipboard API rejects and no DOM document exists', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const ok = await copyTextToClipboard('{"app":"17sudoku"}');
+    expect(ok).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import type {
   ResolvedTheme,
   ThemeMode,
 } from '../state/game-store.ts';
+import { copyTextToClipboard } from '../utils/clipboard.ts';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './SettingsDialog.module.css';
 
@@ -14,6 +15,8 @@ export interface ImportFeedback {
   readonly ok: boolean;
   readonly message: string;
 }
+
+type TextTransferMode = 'paste' | 'copy-fallback' | null;
 
 export interface SettingsDialogProps {
   readonly open: boolean;
@@ -30,6 +33,8 @@ export interface SettingsDialogProps {
   readonly onClearCache: () => void;
   readonly onExportProgress: () => void;
   readonly onImportProgress: (file: File) => Promise<ImportFeedback>;
+  readonly onGetProgressText: () => string;
+  readonly onImportProgressText: (text: string) => Promise<ImportFeedback>;
 }
 
 const THEMES: readonly { readonly id: ThemeMode; readonly label: string }[] = [
@@ -60,17 +65,37 @@ export function SettingsDialog({
   onClearCache,
   onExportProgress,
   onImportProgress,
+  onGetProgressText,
+  onImportProgressText,
 }: SettingsDialogProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const backupGroupRef = useRef<HTMLDivElement | null>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<ImportFeedback | null>(null);
+  const [textMode, setTextMode] = useState<TextTransferMode>(null);
+  const [pasteText, setPasteText] = useState('');
+  const [copyFallbackText, setCopyFallbackText] = useState('');
 
   useEffect(() => {
     if (!open) {
       setFeedback(null);
       setImporting(false);
+      setTextMode(null);
+      setPasteText('');
+      setCopyFallbackText('');
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!textMode) return;
+    const area = textAreaRef.current;
+    if (!area) return;
+    area.focus();
+    if (textMode === 'copy-fallback') {
+      area.select();
+    }
+  }, [textMode]);
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -82,8 +107,66 @@ export function SettingsDialog({
     try {
       const result = await onImportProgress(file);
       setFeedback(result);
+      if (result.ok) {
+        setTextMode(null);
+        setPasteText('');
+        setCopyFallbackText('');
+      }
     } catch {
       setFeedback({ ok: false, message: '读取备份文件失败，请重试。' });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleCopyProgressText = async () => {
+    const text = onGetProgressText();
+    const copied = await copyTextToClipboard(text, backupGroupRef.current);
+    if (copied) {
+      setTextMode(null);
+      setPasteText('');
+      setCopyFallbackText('');
+      setFeedback({
+        ok: true,
+        message: '已复制进度文本，可直接切到另一端粘贴导入。',
+      });
+      return;
+    }
+    setCopyFallbackText(text);
+    setTextMode('copy-fallback');
+    setFeedback({
+      ok: false,
+      message: '自动复制受限，已在下方展开进度文本，请全选复制。',
+    });
+  };
+
+  const handleTogglePasteMode = () => {
+    if (textMode === 'paste') {
+      setTextMode(null);
+      return;
+    }
+    setCopyFallbackText('');
+    setFeedback(null);
+    setTextMode('paste');
+  };
+
+  const handleImportTextSubmit = async () => {
+    const trimmed = pasteText.trim();
+    if (!trimmed) {
+      setFeedback({ ok: false, message: '请先粘贴进度备份文本。' });
+      return;
+    }
+    setImporting(true);
+    setFeedback(null);
+    try {
+      const result = await onImportProgressText(trimmed);
+      setFeedback(result);
+      if (result.ok) {
+        setPasteText('');
+        setTextMode(null);
+      }
+    } catch {
+      setFeedback({ ok: false, message: '导入进度文本失败，请重试。' });
     } finally {
       setImporting(false);
     }
@@ -200,15 +283,15 @@ export function SettingsDialog({
         </ul>
       </div>
 
-      <div className={styles.group}>
+      <div ref={backupGroupRef} className={styles.group}>
         <div className={styles.label}>进度备份与迁移</div>
-        <div className={styles.actionRow}>
+        <div className={styles.actionGrid}>
           <button
             type="button"
             className={styles.outlineBtn}
             onClick={onExportProgress}
           >
-            导出进度 (JSON)
+            导出文件 (JSON)
           </button>
           <button
             type="button"
@@ -216,17 +299,108 @@ export function SettingsDialog({
             disabled={importing}
             onClick={() => fileInputRef.current?.click()}
           >
-            {importing ? '导入中…' : '导入进度 (JSON)'}
+            {importing ? '导入中…' : '导入文件 (JSON)'}
           </button>
+          <button
+            type="button"
+            className={styles.outlineBtn}
+            disabled={importing}
+            onClick={() => void handleCopyProgressText()}
+          >
+            复制进度文本
+          </button>
+          <button
+            type="button"
+            className={`${styles.outlineBtn} ${textMode === 'paste' ? styles.outlineBtnActive : ''}`}
+            disabled={importing}
+            aria-expanded={textMode === 'paste'}
+            onClick={handleTogglePasteMode}
+          >
+            粘贴进度文本
+          </button>
+          {/* Omit `accept` intentionally: iOS WebKit UTI filtering greys out .json files in iCloud Drive; parseProgressBackup validates payload strictly. */}
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json,.json"
             className={styles.hiddenInput}
             aria-label="选择进度备份 JSON 文件"
             onChange={(e) => void handleFileChange(e)}
           />
         </div>
+        {textMode === 'paste' ? (
+          <div className={styles.textTransferBox}>
+            <textarea
+              ref={textAreaRef}
+              className={styles.textArea}
+              rows={4}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder="在此粘贴 17 Sudoku 进度 JSON 文本…"
+              aria-label="粘贴进度备份 JSON 文本"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+            />
+            <div className={styles.actionRow}>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                disabled={importing || pasteText.trim().length === 0}
+                onClick={() => void handleImportTextSubmit()}
+              >
+                {importing ? '导入中…' : '确认导入'}
+              </button>
+              <button
+                type="button"
+                className={styles.outlineBtn}
+                disabled={importing}
+                onClick={() => {
+                  setPasteText('');
+                  setTextMode(null);
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {textMode === 'copy-fallback' ? (
+          <div className={styles.textTransferBox}>
+            <textarea
+              ref={textAreaRef}
+              className={styles.textArea}
+              rows={4}
+              value={copyFallbackText}
+              readOnly
+              aria-label="导出进度备份 JSON 文本"
+              spellCheck={false}
+            />
+            <div className={styles.actionRow}>
+              <button
+                type="button"
+                className={styles.outlineBtn}
+                onClick={() => {
+                  const area = textAreaRef.current;
+                  if (!area) return;
+                  area.focus();
+                  area.select();
+                }}
+              >
+                全选文本
+              </button>
+              <button
+                type="button"
+                className={styles.outlineBtn}
+                onClick={() => {
+                  setCopyFallbackText('');
+                  setTextMode(null);
+                }}
+              >
+                收起
+              </button>
+            </div>
+          </div>
+        ) : null}
         {feedback ? (
           <p
             className={`${styles.feedback} ${feedback.ok ? styles.feedbackOk : styles.feedbackErr}`}
@@ -236,7 +410,7 @@ export function SettingsDialog({
           </p>
         ) : null}
         <p className={styles.desc}>
-          导出偏好设置、通关统计与已做题号；导入时与当前记录无损合并，不影响正在进行的棋盘。
+          导出偏好设置、通关统计与已做题号；导入时与当前记录无损合并，不影响正在进行的棋盘。iPhone 在 Safari 与桌面网页版之间迁移可直接复制/粘贴进度文本。
         </p>
       </div>
 
