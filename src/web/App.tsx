@@ -37,6 +37,7 @@ import {
   tickTimer,
   toggleNotesMode,
   undo,
+  type ActiveHint,
   type ErrorCheckMode,
   type GameSettings,
   type GameState,
@@ -102,6 +103,14 @@ function readSystemPrefersDark(): boolean {
 }
 
 type OpenDialog = null | 'stats' | 'settings';
+
+function isApplicableHint(hint: ActiveHint | null): boolean {
+  if (!hint) return false;
+  return (
+    (hint.mode === 'step' && hint.result.status === 'step') ||
+    (hint.mode === 'placement' && hint.result.status === 'placement')
+  );
+}
 
 function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolean {
   if (!prev) return false;
@@ -172,6 +181,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
 
   const hydratedRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const supportsPopover =
+    typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
   const honorTimerRef = useRef<number | null>(null);
   const prevGameStatusRef = useRef<GameState['status'] | null>(null);
   const gameRef = useRef<GameState | null>(game);
@@ -237,6 +250,20 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     return () => window.clearTimeout(id);
   }, [toastMsg]);
 
+  useEffect(() => {
+    if (!toastMsg || !supportsPopover) return;
+    const el = toastRef.current;
+    if (!el) return;
+    try {
+      if (el.matches(':popover-open')) {
+        el.hidePopover();
+      }
+      el.showPopover();
+    } catch {
+      // Ignore if popover API rejects in restricted environments
+    }
+  }, [toastMsg, supportsPopover]);
+
   const startTierGame = useCallback(
     async (
       tier: DifficultyTier,
@@ -245,13 +272,20 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       overridePlayed?: PlayedProgress,
       excludeIndex?: number,
     ) => {
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       setErrorMsg(null);
       try {
-        const mf = overrideManifest ?? manifestRef.current ?? (await loadManifest());
-        if (!manifestRef.current) setManifest(mf);
+        const mf = overrideManifest ?? (await loadManifest());
+        if (seq !== loadSeqRef.current) return;
+        if (mf !== manifestRef.current) {
+          manifestRef.current = mf;
+          setManifest(mf);
+        }
 
         const pack = await loadTierPack(tier, mf);
+        if (seq !== loadSeqRef.current) return;
+
         const curPlayed = overridePlayed ?? playedProgressRef.current;
         const { index, nextPlayed, wrapped } = pickNextUnplayedIndex(
           pack.entries.length,
@@ -272,6 +306,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         playedProgressRef.current = optimisticProgress;
         setPlayedProgress(optimisticProgress);
         const savedProgress = await savePlayedProgress(storage, optimisticProgress);
+        if (seq !== loadSeqRef.current) return;
         const reconciledProgress = mergePlayedProgress(playedProgressRef.current, savedProgress);
         playedProgressRef.current = reconciledProgress;
         setPlayedProgress(reconciledProgress);
@@ -286,9 +321,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         resetWinCeremony();
         setGame(nextGame);
       } catch (err) {
-        setErrorMsg((err as Error).message || '题库加载失败');
+        if (seq === loadSeqRef.current) {
+          setErrorMsg((err as Error).message || '题库加载失败');
+        }
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [storage, resetWinCeremony],
@@ -306,18 +345,26 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       return;
     }
 
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
-      const mf = manifestRef.current ?? (await loadManifest());
-      if (!manifestRef.current) setManifest(mf);
+      const mf = await loadManifest();
+      if (seq !== loadSeqRef.current) return;
+      if (mf !== manifestRef.current) {
+        manifestRef.current = mf;
+        setManifest(mf);
+      }
 
       const selection = selectDailyChallenge(dateKey, mf);
       const pack = await loadTierPack(selection.tier, mf);
+      if (seq !== loadSeqRef.current) return;
+
       const baseEntry = pack.entries[selection.puzzleIndex]!;
       const dailyEntry = buildDailyEntry(baseEntry, selection.transformSeed);
+      const alreadyCompletedToday = statsRef.current.daily.completedDates.includes(dateKey);
 
-      const nextGame = createGameState(
+      const created = createGameState(
         dailyEntry,
         {
           kind: 'daily',
@@ -327,12 +374,19 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         },
         { settings: settingsRef.current },
       );
+      const nextGame: GameState = alreadyCompletedToday
+        ? { ...created, statsRecorded: true }
+        : created;
       resetWinCeremony();
       setGame(nextGame);
     } catch (err) {
-      setErrorMsg((err as Error).message || '每日挑战加载失败');
+      if (seq === loadSeqRef.current) {
+        setErrorMsg((err as Error).message || '每日挑战加载失败');
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [resetWinCeremony]);
 
@@ -542,13 +596,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
   // 1-second game timer
   useEffect(() => {
-    if (!game || game.status !== 'playing' || game.isPaused) return;
+    if (!game || game.status !== 'playing' || game.isPaused || openDialog !== null) return;
     const id = window.setInterval(() => {
       if (document.hidden) return;
       setGame((prev) => (prev ? tickTimer(prev, 1) : prev));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [game?.status, game?.isPaused]);
+  }, [game?.status, game?.isPaused, openDialog]);
 
   // Auto-pause on tab/panel hidden and immediately flush unsaved timer progress on hide/pagehide
   useEffect(() => {
@@ -692,7 +746,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         return;
       }
 
-      if (e.key === 'Enter' && currentGame.activeHint) {
+      if (
+        e.key === 'Enter' &&
+        isApplicableHint(currentGame.activeHint) &&
+        !(target instanceof Element && target.closest('button:not([role="gridcell"]), a[href]'))
+      ) {
         e.preventDefault();
         setGame((prev) => (prev ? applyActiveHint(prev) : prev));
         return;
@@ -905,7 +963,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               onResume={() => setGame((prev) => (prev ? setPaused(prev, false) : prev))}
             />
 
-            {game.activeHint ? (
+            {game.activeHint && !game.isPaused ? (
               <HintBanner
                 activeHint={game.activeHint}
                 onApply={() => setGame((prev) => (prev ? applyActiveHint(prev) : prev))}
@@ -966,7 +1024,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         ) : null}
 
         {toastMsg ? (
-          <div className={styles.toast} role="status" aria-live="polite">
+          <div
+            ref={toastRef}
+            popover={supportsPopover ? 'manual' : undefined}
+            className={styles.toast}
+            role="status"
+            aria-live="polite"
+          >
             {toastMsg}
           </div>
         ) : null}

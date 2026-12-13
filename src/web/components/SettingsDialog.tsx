@@ -144,7 +144,7 @@ export function SettingsDialog({
         <p className={styles.desc}>
           {settings.errorMode === 'conflict'
             ? '仅在同行、同列、同宫出现重复数字时标红，保留纯粹推理体验。'
-            : '填入数字与唯一终盘不符时立即标红提示，并在顶部实时显示错格计数。'}
+            : '填入数字与唯一终盘不符时立即标红提示，并在顶部实时显示失误计数。'}
         </p>
       </div>
 

@@ -1,7 +1,10 @@
 .boardShell {
   position: relative;
   width: 100%;
+  max-width: min(100%, max(240px, calc(100dvh - 332px)));
+  margin-inline: auto;
   aspect-ratio: 1 / 1;
+  container-type: inline-size;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 2px solid var(--board-border-strong);
@@ -99,7 +102,7 @@
 .givenDigit,
 .userDigit,
 .previewDigit {
-  font-size: clamp(18px, 5.2vw, 26px);
+  font-size: clamp(15px, 6.2cqi, 26px);
   line-height: 1;
 }
 
@@ -156,7 +159,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  font-size: clamp(8px, 2.3vw, 11px);
+  font-size: clamp(7px, 2.5cqi, 11px);
   line-height: 1;
   font-weight: 600;
 }

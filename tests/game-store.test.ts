@@ -231,7 +231,9 @@ describe('game-store', () => {
     const gridBeforePreview = new Uint8Array(state.grid);
     const previewed = requestStepHint(state);
     expect(previewed.activeHint?.mode).toBe('step');
-    expect(previewed.activeHint?.result.status).toBe('step');
+    if (previewed.activeHint?.mode === 'step') {
+      expect(previewed.activeHint.result.status).toBe('step');
+    }
     expect(previewed.grid).toEqual(gridBeforePreview);
     expect(previewed.notes).toEqual(notesBeforePreview);
     expect(previewed.hintCandidates).toBeNull();
@@ -239,7 +241,9 @@ describe('game-store', () => {
     // 2. Previewing placement chain must ALSO NOT mutate grid, notes, or hintCandidates
     const chainPreview = requestPlacementHint(state);
     expect(chainPreview.activeHint?.mode).toBe('placement');
-    expect(chainPreview.activeHint?.result.status).toBe('placement');
+    if (chainPreview.activeHint?.mode === 'placement') {
+      expect(chainPreview.activeHint.result.status).toBe('placement');
+    }
     if (
       chainPreview.activeHint?.mode === 'placement' &&
       chainPreview.activeHint.result.status === 'placement'
@@ -271,7 +275,8 @@ describe('game-store', () => {
     for (let iter = 0; iter < 30; iter++) {
       stepState = requestStepHint(stepState);
       expect(stepState.activeHint?.mode).toBe('step');
-      const res = stepState.activeHint!.result;
+      if (stepState.activeHint?.mode !== 'step') break;
+      const res = stepState.activeHint.result;
       expect(res.status).toBe('step');
       if (res.status !== 'step') break;
 
@@ -302,9 +307,12 @@ describe('game-store', () => {
     let conflictState = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
     conflictState = placeDigit(conflictState, 2, 5);
     conflictState = requestStepHint(conflictState);
-    expect(conflictState.activeHint?.result.status).toBe('conflict');
-    if (conflictState.activeHint?.result.status === 'conflict') {
-      expect(conflictState.activeHint.result.conflictCells).toEqual([0, 2]);
+    expect(conflictState.activeHint?.mode).toBe('step');
+    if (conflictState.activeHint?.mode === 'step') {
+      expect(conflictState.activeHint.result.status).toBe('conflict');
+      if (conflictState.activeHint.result.status === 'conflict') {
+        expect(conflictState.activeHint.result.conflictCells).toEqual([0, 2]);
+      }
     }
 
     // Contradiction: build a board where R1C1 has 0 legal candidates without duplicate conflict
@@ -328,9 +336,12 @@ describe('game-store', () => {
       hintCandidates: null,
     };
     const contraHinted = requestStepHint(contraState);
-    expect(contraHinted.activeHint?.result.status).toBe('contradiction');
-    if (contraHinted.activeHint?.result.status === 'contradiction') {
-      expect(contraHinted.activeHint.result.contradictionCells).toEqual([0]);
+    expect(contraHinted.activeHint?.mode).toBe('step');
+    if (contraHinted.activeHint?.mode === 'step') {
+      expect(contraHinted.activeHint.result.status).toBe('contradiction');
+      if (contraHinted.activeHint.result.status === 'contradiction') {
+        expect(contraHinted.activeHint.result.contradictionCells).toEqual([0]);
+      }
     }
     expect(contraEntry.flag).toBe('G');
 
@@ -344,7 +355,10 @@ describe('game-store', () => {
       hintCandidates: new Uint16Array(stalled.finalCandidates),
     };
     stuckState = requestStepHint(stuckState);
-    expect(stuckState.activeHint?.result.status).toBe('stuck');
+    expect(stuckState.activeHint?.mode).toBe('step');
+    if (stuckState.activeHint?.mode === 'step') {
+      expect(stuckState.activeHint.result.status).toBe('stuck');
+    }
 
     const revealed = applySolutionFallbackHint(stuckState);
     expect(revealed.hintsUsed).toBe(1);
@@ -746,5 +760,113 @@ describe('game-store', () => {
       { tone: 'gold', text: '当前连胜 5 天' },
       { tone: 'green', text: '历史最佳 12 天' },
     ]);
+  });
+
+  it('guards logical hints against non-conflicting wrong entries while preserving contradiction reporting', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    // Cell 2 (R1C3): solution is 4; digit 2 is wrong vs solution without creating a rule conflict
+    expect(state.solution[2]).toBe(4);
+    state = placeDigit(state, 2, 2);
+
+    const stepHinted = requestStepHint(state);
+    expect(stepHinted.activeHint).toEqual({
+      mode: 'wrong-entries',
+      wrongCells: [2],
+    });
+    // Applying a wrong-entries hint is strictly a no-op
+    expect(applyActiveHint(stepHinted)).toBe(stepHinted);
+
+    const placementHinted = requestPlacementHint(state);
+    expect(placementHinted.activeHint).toEqual({
+      mode: 'wrong-entries',
+      wrongCells: [2],
+    });
+    expect(applyActiveHint(placementHinted)).toBe(placementHinted);
+
+    // Direct contradiction still reports 'contradiction' before wrong-entries guard
+    const contraGrid = new Uint8Array(81);
+    for (let c = 1; c < 9; c++) contraGrid[c] = c;
+    contraGrid[9] = 9;
+    const contraStep = requestStepHint({ ...state, grid: contraGrid, hintCandidates: null });
+    expect(contraStep.activeHint?.mode).toBe('step');
+    if (contraStep.activeHint?.mode === 'step') {
+      expect(contraStep.activeHint.result.status).toBe('contradiction');
+    }
+    const contraPlacement = requestPlacementHint({ ...state, grid: contraGrid, hintCandidates: null });
+    expect(contraPlacement.activeHint?.mode).toBe('placement');
+    if (contraPlacement.activeHint?.mode === 'placement') {
+      expect(contraPlacement.activeHint.result.status).toBe('contradiction');
+    }
+  });
+
+  it('clamps tier stats invariants in normalizePlayerStats while preserving historical daily bestStreak', () => {
+    const normalized = normalizePlayerStats(
+      {
+        tiers: {
+          easy: {
+            completedCount: 3,
+            bestTimeSec: 50,
+            totalTimeSec: 210,
+            mistakeFreeCount: 9,
+            noHintCount: 7,
+          },
+          medium: {
+            completedCount: 0,
+            bestTimeSec: 88,
+            totalTimeSec: 400,
+            mistakeFreeCount: 2,
+            noHintCount: 1,
+          },
+          hard: createEmptyPlayerStats().tiers.hard,
+          clue17: createEmptyPlayerStats().tiers.clue17,
+        },
+        daily: {
+          completedDates: ['2026-12-12', '2026-12-13'],
+          currentStreak: 2,
+          bestStreak: 6,
+          totalCompleted: 2,
+        },
+      },
+      '2026-12-13',
+    );
+
+    expect(normalized.tiers.easy).toEqual({
+      completedCount: 3,
+      bestTimeSec: 50,
+      totalTimeSec: 210,
+      mistakeFreeCount: 3,
+      noHintCount: 3,
+    });
+    expect(normalized.tiers.medium).toEqual({
+      completedCount: 0,
+      bestTimeSec: null,
+      totalTimeSec: 0,
+      mistakeFreeCount: 0,
+      noHintCount: 0,
+    });
+    expect(normalized.daily.bestStreak).toBe(6);
+  });
+
+  it('rejects all-invalid settings enums in parseGameSettings while keeping forward-compatible fallback', () => {
+    expect(
+      parseGameSettings({ theme: 'bogus', inputMode: 'invalid', errorMode: 'invalid' }),
+    ).toBeNull();
+    expect(parseGameSettings({ theme: 'unknown-theme' })).toBeNull();
+    expect(parseGameSettings({ inputMode: 'voice' })).toBeNull();
+    expect(parseGameSettings({ errorMode: 'strict' })).toBeNull();
+
+    // At least one valid field preserves lenient fallback for unknown/future enum values
+    expect(
+      parseGameSettings({ theme: 'future-theme', inputMode: 'digit-first', errorMode: 'future' }),
+    ).toEqual({
+      theme: 'auto',
+      inputMode: 'digit-first',
+      errorMode: 'conflict',
+    });
+    expect(parseGameSettings({ theme: 'dark', errorMode: 'future' })).toEqual({
+      theme: 'dark',
+      inputMode: 'cell-first',
+      errorMode: 'conflict',
+    });
   });
 });

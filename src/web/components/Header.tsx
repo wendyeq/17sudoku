@@ -67,7 +67,7 @@ export function Header({
               <span className={styles.logoMark} aria-hidden="true">
                 <BrandLogoIcon size={26} />
               </span>
-              <span className={styles.brandTitle}>Sudoku</span>
+              <h1 className={styles.brandTitle}>Sudoku</h1>
             </>
           )}
           <button
@@ -140,15 +140,14 @@ export function Header({
       </div>
 
       <div className={styles.tierRow}>
-        <div className={styles.tierTabs} role="tablist" aria-label="难度选择">
+        <div className={styles.tierTabs} role="group" aria-label="难度选择">
           {DIFFICULTY_TIERS.map((tier) => {
             const active = !isDaily && activeTier === tier;
             return (
               <button
                 key={tier}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 className={`${styles.tierTab} ${active ? styles.tierTabActive : ''}`}
                 onClick={() => onSelectTier(tier)}
                 disabled={loading}
@@ -173,7 +172,7 @@ export function Header({
           <span className={styles.puzzleBadge}>{puzzleTag}</span>
           {game ? (
             <span className={styles.modeTag}>
-              {game.errorMode === 'solution' ? `错格 ${game.mistakes}` : '仅标冲突'}
+              {game.errorMode === 'solution' ? `失误 ${game.mistakes}` : '仅标冲突'}
             </span>
           ) : null}
         </div>

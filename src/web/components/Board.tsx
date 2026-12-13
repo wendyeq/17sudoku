@@ -39,6 +39,11 @@ function buildHintHighlights(hint: ActiveHint | null): HintHighlightInfo {
     return { focusCells, placementMap, elimMap, alertCells };
   }
 
+  if (hint.mode === 'wrong-entries') {
+    for (const c of hint.wrongCells) alertCells.add(c);
+    return { focusCells, placementMap, elimMap, alertCells };
+  }
+
   if (hint.mode === 'step') {
     const res = hint.result;
     if (res.status === 'step') {
