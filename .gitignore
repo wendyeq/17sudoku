@@ -1,0 +1,11 @@
+node_modules/
+artifacts/
+dist/
+dist-ext/
+coverage/
+*.zip
+.DS_Store
+sudoku17.txt
+.env
+.env.*
+*.log

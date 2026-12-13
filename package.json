@@ -1,0 +1,33 @@
+{
+  "name": "17sudoku",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "icons:ext": "tsx scripts/generate-ext-icons.ts",
+    "build:ext": "tsx scripts/generate-ext-icons.ts && vite build --config vite.config.ext.ts",
+    "verify:ext": "tsx scripts/verify-ext.ts",
+    "zip:ext": "tsx scripts/zip-ext.ts",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.ext.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "pipeline": "tsx src/pipeline/index.ts"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "^22.0.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "vite": "6.4.6",
+    "vitest": "^3.1.0"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

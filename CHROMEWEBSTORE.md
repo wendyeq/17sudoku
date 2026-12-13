@@ -1,0 +1,199 @@
+# Chrome Web Store Listing — 17 Sudoku · 纯逻辑数独
+
+> Last Updated: 2026-12-12
+
+## Store Listing
+
+**Extension Name** [REQUIRED]
+`17 Sudoku · 纯逻辑数独`
+
+**Category** [REQUIRED]
+Fun
+
+**Primary Language** [REQUIRED]
+Chinese (Simplified) — with English listing below
+
+**Single Purpose** [REQUIRED]
+- **中文**：在浏览器侧边栏提供完全离线的纯逻辑数独游戏与每日挑战。
+- **English**: Play fully offline, pure-logic Sudoku puzzles and daily challenges directly in the browser side panel.
+
+---
+
+### 中文商店文案
+
+**简短描述（Short Description，≤ 132 字符）** [REQUIRED]
+离线极简纯逻辑数独侧边栏：4 档 4000 道精选与 17 线索题库、双模式输入、逐步逻辑提示与每日挑战。
+
+**详细描述（Detailed Description）** [REQUIRED]
+
+随时打开浏览器侧边栏，零打扰地来一局完全离线、纯逻辑可解的数独。
+
+核心特性
+内置 4000 道精选数独题库，覆盖「入门」「进阶」「困难」与经典的「17 线索」四个难度档位，全部支持断网离线畅玩。
+每天一道固定「每日挑战」，自动记录打卡日期、当前连胜与历史最佳连胜。
+支持「先选格再填数」与「先选数再连续落格」两种高效输入方式，随时一键切换，兼顾键鼠与触控习惯。
+贴心候选数笔记功能：可手动记笔记、一键补全全部合法候选数，填数时自动清理同行、同列、同宫的冗余候选数。
+真正教思路的逻辑提示：不仅告诉你下一格填什么，更逐步演示背后的推理步骤（从唯一余数到区块排除、数对数三、X-Wing 等），并在棋盘上直观高亮关键区域。
+支持「仅标冲突」与「实时判错」两种纠错偏好，无限步撤销与重做，以及「亮色」「暗黑」「护眼」三套视觉主题。
+切走标签页或收起侧边栏时自动暂停计时并保存进度，回来立刻接着解。
+
+使用方法
+1. 点击浏览器工具栏上的「17」图标，直接展开侧边栏棋盘。
+2. 在顶部选择「入门 / 进阶 / 困难 / 17 线索」或点击「每日」开始今日挑战。
+3. 使用键盘方向键与数字键 1–9，或直接点击棋盘与下方数字键盘完成填数与笔记。
+4. 遇到瓶颈时点击「一步提示」查看下一步逻辑推导，或点击「落格提示」直达下一个可确定的数字。
+
+隐私与离线承诺
+本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的棋局进度仅保存在本地，主题偏好与通关统计可随浏览器账号在你的设备间同步。
+
+---
+
+### English Store Listing
+
+**Short Description (≤ 132 chars)** [REQUIRED]
+Minimal offline pure-logic Sudoku in your side panel: 4,000 puzzles across 4 tiers including 17-clue classics, step hints & daily play.
+
+**Detailed Description** [REQUIRED]
+
+Open a distraction-free, pure-logic Sudoku board right beside any webpage—completely offline and ready whenever you need a quick mental break.
+
+Key Features
+4,000 curated puzzles built right in across four tiers—Easy, Medium, Hard, and classic 17-Clue puzzles—playable anytime without an internet connection.
+A fresh Daily Challenge every day with automatic streak tracking, completion history, and per-tier best/average times.
+Two fast input styles: Cell-First (pick a square, then enter a digit) and Digit-First (lock a digit to tap multiple squares rapidly), plus full keyboard navigation and shortcuts.
+Smart pencil marks: toggle notes manually, auto-fill all valid candidates in one click, and let filled digits automatically clear conflicting peer notes.
+Step-by-step logical hints that explain the actual deduction behind each move—highlighting focus cells, eliminations, and placements instead of just spoiling an answer.
+Choose between Conflict-Only highlighting or Instant Mistake Check, with full undo/redo and three visual themes: Light, Dark, and Warm Eye-Care.
+Auto-pause and instant progress saving whenever you switch tabs or close the side panel, so you never lose your board or inflate your timer.
+
+How to Use
+1. Click the "17" icon in your browser toolbar to open the Sudoku side panel.
+2. Pick Easy, Medium, Hard, 17-Clue, or click Daily for today's challenge.
+3. Play with mouse clicks or keyboard arrows and number keys (1–9), toggle Notes (N), or undo/redo anytime.
+4. Stuck on a tough grid? Click Step Hint to walk through the next logical deduction, or Placement Hint to jump straight to the next certain digit.
+
+Privacy & Offline First
+Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences and completion stats can sync across your own signed-in Chrome browsers.
+
+---
+
+## Graphics & Assets
+
+| Asset | Dimensions | Status | Filename |
+|-------|-----------|--------|----------|
+| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `public-ext/icons/icon-128.png` |
+| Toolbar Icon (16px) | 16×16 PNG | ✅ Ready | `public-ext/icons/icon-16.png` |
+| Management Icon (48px) | 48×48 PNG | ✅ Ready | `public-ext/icons/icon-48.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | ⬜ Not created | Side panel active game (Light theme) |
+| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | Step-by-step logical hint highlight in action |
+| Screenshot 3 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | Dark & Eye-Care themes + Daily Challenge stats |
+| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | Clean 17 Sudoku badge + board preview |
+
+### Screenshot Notes
+- Capture the extension running inside Chrome's real Side Panel alongside a clean neutral webpage so reviewers and users clearly see the side-by-side experience.
+- Highlight the step-by-step logical hint banner (eliminations & placement preview) in Screenshot 2.
+- Showcase the Stats modal with Daily Challenge streak and 4-tier records in Screenshot 3.
+
+---
+
+## Permissions Justification
+
+> 本扩展仅申请 `storage` 与 `sidePanel` 两项最小权限，不申请 `host_permissions`、不申请 `tabs`、不注入任何 `content_scripts`。
+
+| Permission | Type | 中文白话说明 | Plain-English Justification (for CWS Dashboard) |
+|------------|------|--------------|--------------------------------------------------|
+| `sidePanel` | `permissions` | 用于在浏览器右侧边栏中打开并展示数独棋盘界面，让用户点击工具栏图标即可随时开始或收起游戏，而不影响当前浏览的网页。 | Displays the Sudoku game board inside Chrome's built-in side panel when the user clicks the extension toolbar icon, allowing side-by-side play without altering or leaving the current webpage. |
+| `storage` | `permissions` | 用于保存用户当前的数独残局进度、已玩题目记录、主题/输入模式偏好以及每日挑战与通关统计，确保关闭侧边栏或重启浏览器后进度不丢失，并在用户登录的设备间同步轻量偏好与统计。 | Saves the user's in-progress puzzle state, played puzzle history, theme/input preferences, and completion/streak statistics so progress persists across browser sessions and lightweight settings/stats stay synced across the user's own devices. |
+
+- **`host_permissions`**: 无（None）— 不访问、不读取、不修改任何网站内容。
+- **`content_scripts`**: 无（None）— 不向任何网页注入脚本或样式。
+- **Remote code**: 无（None）— 全部游戏逻辑与 4000 道题库均离线内置于扩展包内。
+
+---
+
+## Privacy & Data Use
+
+### Data Collection Disclosure
+
+**Does the extension collect user data?** **No**
+
+- 本扩展**不收集、不上传、不向开发者或任何第三方传输**任何个人身份信息、网页内容、浏览历史、点击行为或使用遥测数据。
+- 扩展内无任何外部网络请求、无分析 SDK、无广告脚本。
+- **关于浏览器同步的透明说明**：当用户在 Chrome 中登录账号并开启同步功能时，本扩展会将轻量的外观偏好（主题、输入模式、纠错模式）和数独通关统计（通关局数、最佳用时、每日打卡日期）交由 Chrome 内置的浏览器同步机制在用户自己的设备间同步；正在进行的棋局快照与已玩题目索引仅保存在本机本地存储中。上述数据仅存在于用户本机与用户自己的 Chrome 同步空间，开发者无法访问、查看或收集。
+
+| Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
+|-----------|-----------|------------------------|---------|---------------------------|
+| Personally identifiable info | No | No | — | No |
+| Health info | No | No | — | No |
+| Financial info | No | No | — | No |
+| Authentication info | No | No | — | No |
+| Personal communications | No | No | — | No |
+| Location | No | No | — | No |
+| Web history | No | No | — | No |
+| User activity | No | No | — | No |
+| Website content | No | No | — | No |
+
+### Data Use Certification
+- [x] Data is NOT sold to third parties
+- [x] Data is NOT used for purposes unrelated to the extension's core functionality
+- [x] Data is NOT used for creditworthiness or lending purposes
+
+---
+
+## Privacy Policy (Ready-to-Host Text)
+
+**Privacy Policy URL** [REQUIRED before publishing]
+`https://<your-domain-or-github-pages>/17sudoku/privacy`（发布前请部署下方隐私政策正文并填入可公开访问的真实 URL）
+
+> **Privacy Policy — 17 Sudoku · 纯逻辑数独**
+>
+> 17 Sudoku is an offline Sudoku puzzle browser extension. We respect your privacy and designed the extension so that it operates entirely without collecting personal data.
+>
+> - **No Data Collection**: We do not collect, store on external servers, sell, or share any personal information, browsing history, webpage content, analytics, or telemetry.
+> - **Local & Browser-Synced Storage Only**: Your active puzzle progress and played puzzle list are stored locally in your browser. Your display/input preferences and game statistics (completed counts, best times, daily challenge dates) are stored using your browser's built-in storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
+> - **No Network Requests**: All 4,000 puzzles and the logical hint engine are bundled offline inside the extension. The extension never contacts external servers.
+> - **Data Deletion**: You can reset your statistics inside the extension at any time, or remove all stored data completely by uninstalling the extension.
+> - **Contact**: For questions about this privacy policy, please contact `<your-support-email@example.com>`.
+
+---
+
+## Distribution & Developer Info
+
+- **Visibility**: Public
+- **Regions**: All regions
+- **Publisher Name** [REQUIRED]: *(Fill before submission)*
+- **Contact Email** [REQUIRED]: *(Fill monitored developer email before submission)*
+- **Support URL / Homepage URL** [RECOMMENDED]: *(Fill GitHub repo or support site URL)*
+
+---
+
+## Version History
+
+| Version | Date | Changes | Status |
+|---------|------|---------|--------|
+| `0.1.0` | 2026-12-12 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Light/Dark/Eye-Care themes. | Draft |
+
+---
+
+## Pre-Publish Checklist
+
+### Manifest & Build Package
+- [x] `manifest_version` is `3` (no MV2 APIs anywhere)
+- [x] `manifest.json` `name` matches `CHROMEWEBSTORE.md` (`17 Sudoku · 纯逻辑数独`, ≤ 75 chars)
+- [x] `manifest.json` `description` is specific and ≤ 132 chars
+- [x] `permissions` strictly limited to `["storage", "sidePanel"]` (no `host_permissions`, no `tabs`, no `content_scripts`)
+- [x] `action` omits `default_popup`; clicking toolbar icon opens Side Panel directly
+- [x] All 3 PNG icons (`16×16`, `48×48`, `128×128`) exist with verified matching IHDR dimensions
+- [x] Zero inline `<script>` tags or inline event handlers in `sidepanel.html`
+- [x] Zero remote scripts, zero `eval()`, zero source maps in `dist-ext/`
+- [x] All 4 offline puzzle packs (4,000 puzzles) verified with matching SHA-256 digests
+- [x] Unpacked extension total size `< 1 MB`
+- [x] Release ZIP generated cleanly via `npm run zip:ext` with `manifest.json` at archive root and excluding `.git/`, `node_modules/`, `.env`, `CHROMEWEBSTORE.md`, `.DS_Store`, `*.map`
+
+### Store Dashboard & Assets (Complete Before Clicking "Submit")
+- [ ] Capture and upload at least 1–3 real screenshots (`1280×800` or `640×400`)
+- [ ] Optionally design and upload a `440×280` small promo tile
+- [ ] Host the Privacy Policy text above at a live HTTPS URL and paste into CWS Dashboard
+- [ ] Fill Publisher Name and monitored Contact Email in CWS Dashboard
+- [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab
+- [ ] Manually test the unpacked `dist-ext/` build in Chrome (`chrome://extensions` → Load unpacked) across Light/Dark/Eye-Care themes, daily challenge, hints, reload persistence, and zero console errors

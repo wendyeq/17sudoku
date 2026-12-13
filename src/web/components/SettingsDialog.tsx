@@ -1,0 +1,170 @@
+import type { PackManifest } from '../../core/types.ts';
+import type {
+  ErrorCheckMode,
+  GameSettings,
+  InputMode,
+  ThemeMode,
+} from '../state/game-store.ts';
+import { ModalDialog } from './ModalDialog.tsx';
+import styles from './SettingsDialog.module.css';
+
+export interface SettingsDialogProps {
+  readonly open: boolean;
+  readonly settings: GameSettings;
+  readonly manifest: PackManifest | null;
+  readonly canRestart: boolean;
+  readonly onClose: () => void;
+  readonly onChangeTheme: (theme: ThemeMode) => void;
+  readonly onChangeErrorMode: (mode: ErrorCheckMode) => void;
+  readonly onChangeInputMode: (mode: InputMode) => void;
+  readonly onRestartGame: () => void;
+  readonly onClearCache: () => void;
+}
+
+const THEMES: readonly { readonly id: ThemeMode; readonly label: string }[] = [
+  { id: 'light', label: '亮色' },
+  { id: 'dark', label: '暗黑' },
+  { id: 'eyecare', label: '护眼' },
+];
+
+export function SettingsDialog({
+  open,
+  settings,
+  manifest,
+  canRestart,
+  onClose,
+  onChangeTheme,
+  onChangeErrorMode,
+  onChangeInputMode,
+  onRestartGame,
+  onClearCache,
+}: SettingsDialogProps) {
+  return (
+    <ModalDialog open={open} title="偏好设置" onClose={onClose}>
+      <div className={styles.group}>
+        <div className={styles.label}>外观主题</div>
+        <div className={styles.segmented3} role="group" aria-label="外观主题">
+          {THEMES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`${styles.segBtn} ${settings.theme === item.id ? styles.segActive : ''}`}
+              aria-pressed={settings.theme === item.id}
+              onClick={() => onChangeTheme(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>纠错模式</div>
+        <div className={styles.segmented2} role="group" aria-label="纠错模式">
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              settings.errorMode === 'conflict' ? styles.segActive : ''
+            }`}
+            aria-pressed={settings.errorMode === 'conflict'}
+            onClick={() => onChangeErrorMode('conflict')}
+          >
+            仅标规则冲突
+          </button>
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              settings.errorMode === 'solution' ? styles.segActive : ''
+            }`}
+            aria-pressed={settings.errorMode === 'solution'}
+            onClick={() => onChangeErrorMode('solution')}
+          >
+            对照终盘即时判错
+          </button>
+        </div>
+        <p className={styles.desc}>
+          {settings.errorMode === 'conflict'
+            ? '仅在同行、同列、同宫出现重复数字时标红，保留纯粹推理体验。'
+            : '填入数字与唯一终盘不符时立即标红提示并计入错格数。'}
+        </p>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>默认输入模式</div>
+        <div className={styles.segmented2} role="group" aria-label="输入模式">
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              settings.inputMode === 'cell-first' ? styles.segActive : ''
+            }`}
+            aria-pressed={settings.inputMode === 'cell-first'}
+            onClick={() => onChangeInputMode('cell-first')}
+          >
+            先选格再填数
+          </button>
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              settings.inputMode === 'digit-first' ? styles.segActive : ''
+            }`}
+            aria-pressed={settings.inputMode === 'digit-first'}
+            onClick={() => onChangeInputMode('digit-first')}
+          >
+            先锁数再连点
+          </button>
+        </div>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>键盘快捷键</div>
+        <ul className={styles.shortcutList}>
+          <li>
+            <span>方向键</span>
+            <span>移动选中格</span>
+          </li>
+          <li>
+            <span>1–9 / Backspace</span>
+            <span>填数或锁数 / 擦除</span>
+          </li>
+          <li>
+            <span>N / M</span>
+            <span>切换笔记 / 切换输入模式</span>
+          </li>
+          <li>
+            <span>H / Enter</span>
+            <span>预览提示 / 应用提示</span>
+          </li>
+          <li>
+            <span>Ctrl/Cmd + Z / P</span>
+            <span>撤销 / 暂停与继续</span>
+          </li>
+        </ul>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>对局与离线题库</div>
+        <div className={styles.actionRow}>
+          <button
+            type="button"
+            className={styles.outlineBtn}
+            disabled={!canRestart}
+            onClick={() => {
+              onRestartGame();
+              onClose();
+            }}
+          >
+            重玩当前局
+          </button>
+          <button type="button" className={styles.outlineBtn} onClick={onClearCache}>
+            清理离线分片缓存
+          </button>
+        </div>
+        {manifest ? (
+          <p className={styles.desc}>
+            离线题库 v{manifest.version} · 共 {manifest.totalPuzzles} 题（SHA-256 校验 · IndexedDB 缓存）
+          </p>
+        ) : null}
+      </div>
+    </ModalDialog>
+  );
+}

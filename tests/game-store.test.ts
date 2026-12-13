@@ -1,0 +1,434 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DIGIT_BIT,
+  PEERS,
+  gridToString,
+  humanSolve,
+  isValidSolution,
+  solveBitmask,
+} from '../src/core/index.ts';
+import type { Digit, PackEntry } from '../src/core/types.ts';
+import {
+  applyActiveHint,
+  applySolutionFallbackHint,
+  computeDailyStreaks,
+  computeSolution,
+  createEmptyPlayerStats,
+  createGameState,
+  eraseCell,
+  fillLegalNotes,
+  getErrorCells,
+  getRemainingDigitCounts,
+  normalizePlayerStats,
+  pickNextUnplayedIndex,
+  placeDigit,
+  pressDigit,
+  recordGameWin,
+  redo,
+  requestPlacementHint,
+  requestStepHint,
+  setErrorMode,
+  setInputMode,
+  tapCell,
+  tickTimer,
+  toggleNote,
+  toggleNotesMode,
+  undo,
+} from '../src/web/state/game-store.ts';
+import {
+  deserializeGameState,
+  loadStats,
+  saveStats,
+  serializeGameState,
+} from '../src/web/state/persistence.ts';
+import { MemoryStorageAdapter } from '../src/web/storage/adapter.ts';
+
+const EASY_ENTRY: PackEntry = {
+  puzzle:
+    '530070000600195000098000060800060003400803001700020006060000280000419005000080079',
+  maxTech: 'HS_BOX',
+  score: 52,
+  flag: 'L',
+};
+
+const LOCKED_ENTRY: PackEntry = {
+  puzzle:
+    '000000012008030000000000040120500000000004700060000000507000300000620000000100000',
+  maxTech: 'LOCKED',
+  score: 120,
+  flag: 'L',
+};
+
+const GUESS_ENTRY: PackEntry = {
+  puzzle:
+    '000000012400090000000000050070200000600000400000108000018000000000030700502000000',
+  maxTech: 'GUESS',
+  score: 300,
+  flag: 'G',
+};
+
+describe('game-store', () => {
+  it('computes solution via humanSolve for L puzzles and falls back to solveFirstSolution for G puzzles', () => {
+    const solL = computeSolution(EASY_ENTRY);
+    expect(isValidSolution(solL)).toBe(true);
+    expect(gridToString(solL)).toBe(solveBitmask(EASY_ENTRY.puzzle, 2).solutionString);
+
+    const solG = computeSolution(GUESS_ENTRY);
+    expect(isValidSolution(solG)).toBe(true);
+    expect(gridToString(solG)).toBe(solveBitmask(GUESS_ENTRY.puzzle, 2).solutionString);
+  });
+
+  it('supports cell-first and digit-first dual input modes', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    expect(state.inputMode).toBe('cell-first');
+
+    // Cell-first: tap empty cell 2 (R1C3), then press digit 4
+    state = tapCell(state, 2);
+    expect(state.selectedCell).toBe(2);
+    state = pressDigit(state, 4);
+    expect(state.grid[2]).toBe(4);
+
+    // Switch to digit-first: press digit 8 to lock, then tap editable cells 3 and 5
+    state = setInputMode(state, 'digit-first');
+    state = pressDigit(state, 8);
+    expect(state.activeDigit).toBe(8);
+
+    state = tapCell(state, 3);
+    expect(state.grid[3]).toBe(8);
+    state = tapCell(state, 5);
+    expect(state.grid[5]).toBe(8);
+
+    // Tapping a cell already containing the locked digit erases it
+    state = tapCell(state, 5);
+    expect(state.grid[5]).toBe(0);
+
+    // Tapping a given cell (cell 0 = 5) selects it without overwriting
+    state = tapCell(state, 0);
+    expect(state.selectedCell).toBe(0);
+    expect(state.grid[0]).toBe(5);
+
+    // Pressing the already-locked digit unlocks it
+    state = pressDigit(state, 8);
+    expect(state.activeDigit).toBeNull();
+  });
+
+  it('manages 9-bit notes: manual toggle, peer auto-elimination on placement, and fillLegalNotes', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+
+    // Cell 2 (R1C3) and Cell 3 (R1C4) are peers in Row 1; Cell 80 (R9C9) is given, Cell 72 (R9C1) is empty non-peer of Cell 2
+    state = toggleNotesMode(state, true);
+    state = tapCell(state, 2);
+    state = pressDigit(state, 4);
+    state = toggleNote(state, 3, 4);
+    state = toggleNote(state, 3, 6);
+    state = toggleNote(state, 72, 4);
+
+    expect((state.notes[2]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((state.notes[3]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((state.notes[72]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+
+    // Place 4 at cell 2 -> clears cell 2 notes and peer cell 3's bit 4, keeps peer's bit 6 and non-peer cell 72's bit 4
+    state = toggleNotesMode(state, false);
+    state = placeDigit(state, 2, 4);
+    expect(state.notes[2]).toBe(0);
+    expect((state.notes[3]! & DIGIT_BIT[4]!) === 0).toBe(true);
+    expect((state.notes[3]! & DIGIT_BIT[6]!) !== 0).toBe(true);
+    expect((state.notes[72]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+
+    // fillLegalNotes populates every empty cell and clears all peers' placed digits
+    state = fillLegalNotes(state);
+    expect(state.notes[2]).toBe(0); // filled cell has 0 notes
+    for (const peer of PEERS[2]!) {
+      if (state.grid[peer] === 0) {
+        expect((state.notes[peer]! & DIGIT_BIT[4]!) === 0).toBe(true);
+      }
+    }
+    expect(state.notes[3]!).toBeGreaterThan(0);
+
+    // Undo restores previous notes cleanly
+    const beforeFill = undo(state);
+    expect(beforeFill.notes[3]).toBe(DIGIT_BIT[6]);
+  });
+
+  it('supports full Undo / Redo across place, erase, notes, fillLegalNotes, and hints', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    const initialGrid = gridToString(state.grid);
+
+    state = placeDigit(state, 2, 4);
+    state = toggleNote(state, 3, 6);
+    state = eraseCell(state, 2);
+    state = fillLegalNotes(state);
+    state = requestStepHint(state);
+    state = applyActiveHint(state);
+
+    expect(state.undoStack.length).toBe(5);
+    expect(state.redoStack.length).toBe(0);
+
+    // Undo all 5 actions back to initial state
+    for (let i = 0; i < 5; i++) {
+      state = undo(state);
+    }
+    expect(gridToString(state.grid)).toBe(initialGrid);
+    expect(state.undoStack.length).toBe(0);
+    expect(state.redoStack.length).toBe(5);
+
+    // Redo 3 steps and then make a new move -> redoStack clears
+    state = redo(state);
+    expect(state.grid[2]).toBe(4);
+    state = redo(state);
+    expect(state.notes[3]).toBe(DIGIT_BIT[6]);
+    state = placeDigit(state, 3, 2);
+    expect(state.redoStack.length).toBe(0);
+  });
+
+  it('switches cleanly between conflict-only and solution-comparison error modes', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    // Cell 2 (R1C3): true digit is 4. Digit 2 is wrong vs solution, NOT a row/col/box conflict!
+    expect(state.solution[2]).toBe(4);
+    state = placeDigit(state, 2, 2);
+
+    // In 'conflict' mode: 2 in R1C3 does not duplicate any peer -> 0 highlighted errors
+    expect(state.errorMode).toBe('conflict');
+    expect(getErrorCells(state).size).toBe(0);
+
+    // Switch to 'solution' mode -> immediately marks cell 2
+    state = setErrorMode(state, 'solution');
+    expect(Array.from(getErrorCells(state))).toEqual([2]);
+
+    // Switch back to 'conflict' mode and enter duplicate '5' in cell 2 (conflicts with R1C1=5)
+    state = setErrorMode(state, 'conflict');
+    state = placeDigit(state, 2, 5);
+    const conflicts = Array.from(getErrorCells(state)).sort((a, b) => a - b);
+    expect(conflicts).toEqual([0, 2]);
+  });
+
+  it('advances multi-step elimination -> placement hints without infinite loops and keeps preview pure', () => {
+    // Advance LOCKED_ENTRY to right before the first elimination step
+    const full = humanSolve(LOCKED_ENTRY.puzzle, { recordSteps: true });
+    const firstElimIdx = full.steps.findIndex((s) => s.placements.length === 0);
+    expect(firstElimIdx).toBeGreaterThanOrEqual(0);
+
+    let state = createGameState(LOCKED_ENTRY, { kind: 'pack', tier: 'medium', puzzleIndex: 0 });
+    for (let i = 0; i < firstElimIdx; i++) {
+      for (const p of full.steps[i]!.placements) {
+        state = placeDigit(state, p.cell, p.digit);
+      }
+    }
+
+    // 1. Previewing a single step must NOT mutate grid, notes, or hintCandidates
+    const notesBeforePreview = new Uint16Array(state.notes);
+    const gridBeforePreview = new Uint8Array(state.grid);
+    const previewed = requestStepHint(state);
+    expect(previewed.activeHint?.mode).toBe('step');
+    expect(previewed.activeHint?.result.status).toBe('step');
+    expect(previewed.grid).toEqual(gridBeforePreview);
+    expect(previewed.notes).toEqual(notesBeforePreview);
+    expect(previewed.hintCandidates).toBeNull();
+
+    // 2. Previewing placement chain must ALSO NOT mutate grid, notes, or hintCandidates
+    const chainPreview = requestPlacementHint(state);
+    expect(chainPreview.activeHint?.mode).toBe('placement');
+    expect(chainPreview.activeHint?.result.status).toBe('placement');
+    if (
+      chainPreview.activeHint?.mode === 'placement' &&
+      chainPreview.activeHint.result.status === 'placement'
+    ) {
+      expect(chainPreview.activeHint.result.eliminationSteps.length).toBeGreaterThan(0);
+    }
+    expect(chainPreview.grid).toEqual(gridBeforePreview);
+    expect(chainPreview.notes).toEqual(notesBeforePreview);
+    expect(chainPreview.hintCandidates).toBeNull();
+
+    // Applying placement chain places the exact true digit and updates hintCandidates
+    const afterChain = applyActiveHint(chainPreview);
+    expect(afterChain.hintCandidates).not.toBeNull();
+    if (
+      chainPreview.activeHint?.mode === 'placement' &&
+      chainPreview.activeHint.result.status === 'placement'
+    ) {
+      const { cell, digit } = chainPreview.activeHint.result.placement;
+      expect(afterChain.grid[cell]).toBe(digit);
+      expect(digit).toBe(afterChain.solution[cell]);
+    }
+
+    // 3. Repeated step-by-step hints from elimination state MUST progress to placement without looping
+    let stepState = state;
+    let eliminationCount = 0;
+    let reachedPlacement = false;
+    const seenExplanations = new Set<string>();
+
+    for (let iter = 0; iter < 30; iter++) {
+      stepState = requestStepHint(stepState);
+      expect(stepState.activeHint?.mode).toBe('step');
+      const res = stepState.activeHint!.result;
+      expect(res.status).toBe('step');
+      if (res.status !== 'step') break;
+
+      // Never repeat the exact same elimination step
+      expect(seenExplanations.has(res.step.explanation)).toBe(false);
+      seenExplanations.add(res.step.explanation);
+
+      if (res.step.placements.length > 0) {
+        reachedPlacement = true;
+        stepState = applyActiveHint(stepState);
+        const p = res.step.placements[0]!;
+        expect(stepState.grid[p.cell]).toBe(p.digit);
+        expect(p.digit).toBe(stepState.solution[p.cell]);
+        break;
+      } else {
+        eliminationCount++;
+        stepState = applyActiveHint(stepState);
+        expect(stepState.hintCandidates).not.toBeNull();
+      }
+    }
+
+    expect(eliminationCount).toBeGreaterThan(0);
+    expect(reachedPlacement).toBe(true);
+  });
+
+  it('reports conflict, contradiction, and stuck hints accurately', () => {
+    // Conflict: place duplicate 5 at cell 2 (R1C3 conflicts with R1C1=5)
+    let conflictState = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    conflictState = placeDigit(conflictState, 2, 5);
+    conflictState = requestStepHint(conflictState);
+    expect(conflictState.activeHint?.result.status).toBe('conflict');
+    if (conflictState.activeHint?.result.status === 'conflict') {
+      expect(conflictState.activeHint.result.conflictCells).toEqual([0, 2]);
+    }
+
+    // Contradiction: build a board where R1C1 has 0 legal candidates without duplicate conflict
+    const contraEntry: PackEntry = {
+      puzzle: '012345678' + '0'.repeat(72),
+      maxTech: 'NS',
+      score: 1,
+      flag: 'G',
+    };
+    const validForContradiction = createGameState(
+      EASY_ENTRY,
+      { kind: 'pack', tier: 'easy', puzzleIndex: 0 },
+    );
+    // Construct a contradiction state by filling cell 10/19 etc. or using direct test grid
+    const contraGrid = new Uint8Array(81);
+    for (let c = 1; c < 9; c++) contraGrid[c] = c; // R1 has 1..8
+    contraGrid[9] = 9; // R2C1 = 9 -> R1C1 has 0 candidates, no duplicate conflicts
+    const contraState = {
+      ...validForContradiction,
+      grid: contraGrid,
+      hintCandidates: null,
+    };
+    const contraHinted = requestStepHint(contraState);
+    expect(contraHinted.activeHint?.result.status).toBe('contradiction');
+    if (contraHinted.activeHint?.result.status === 'contradiction') {
+      expect(contraHinted.activeHint.result.contradictionCells).toEqual([0]);
+    }
+    expect(contraEntry.flag).toBe('G');
+
+    // Stuck: GUESS_ENTRY at stall point -> returns 'stuck', and fallback fills a solution cell
+    const stalled = humanSolve(GUESS_ENTRY.puzzle, { recordSteps: false });
+    expect(stalled.requiresGuess).toBe(true);
+    let stuckState = createGameState(GUESS_ENTRY, { kind: 'pack', tier: 'clue17', puzzleIndex: 0 });
+    stuckState = {
+      ...stuckState,
+      grid: new Uint8Array(stalled.finalGrid),
+      hintCandidates: new Uint16Array(stalled.finalCandidates),
+    };
+    stuckState = requestStepHint(stuckState);
+    expect(stuckState.activeHint?.result.status).toBe('stuck');
+
+    const revealed = applySolutionFallbackHint(stuckState);
+    expect(revealed.hintsUsed).toBe(1);
+    const revealedCell = revealed.selectedCell!;
+    expect(revealed.grid[revealedCell]).toBe(revealed.solution[revealedCell]);
+  });
+
+  it('tracks remaining digit counts, persistence serialization, stats, daily streaks, and played dedup', () => {
+    // Remaining digit counts & win detection
+    const nearWinStr =
+      '534678912672195348198342567859761423426853791713924856961537284287419635345286170';
+    const nearWinEntry: PackEntry = {
+      puzzle: nearWinStr,
+      maxTech: 'NS',
+      score: 1,
+      flag: 'L',
+    };
+    let state = createGameState(nearWinEntry, {
+      kind: 'daily',
+      tier: 'easy',
+      puzzleIndex: 7,
+      dateKey: '2026-12-12',
+    });
+    expect(getRemainingDigitCounts(state.grid)[9]).toBe(1);
+    expect(getRemainingDigitCounts(state.grid)[1]).toBe(0);
+
+    state = tickTimer(state, 42);
+    const roundTrip = deserializeGameState(serializeGameState(state));
+    expect(roundTrip).not.toBeNull();
+    expect(roundTrip!.elapsedSec).toBe(42);
+    expect(gridToString(roundTrip!.grid)).toBe(nearWinStr);
+
+    // Complete the final cell -> won!
+    state = placeDigit(state, 80, 9 as Digit);
+    expect(state.status).toBe('won');
+
+    let stats = createEmptyPlayerStats();
+    const rec1 = recordGameWin(stats, state, '2026-12-12');
+    stats = rec1.stats;
+    expect(rec1.isNewBest).toBe(true);
+    expect(stats.tiers.easy.completedCount).toBe(1);
+    expect(stats.tiers.easy.bestTimeSec).toBe(42);
+    expect(stats.tiers.easy.mistakeFreeCount).toBe(1);
+    expect(stats.daily.currentStreak).toBe(1);
+    expect(stats.daily.bestStreak).toBe(1);
+
+    // Multi-day streak math
+    const streaks = computeDailyStreaks(
+      ['2026-12-08', '2026-12-10', '2026-12-11', '2026-12-12'],
+      '2026-12-12',
+    );
+    expect(streaks.currentStreak).toBe(3);
+    expect(streaks.bestStreak).toBe(3);
+
+    // Played index deduplication & wrap-around
+    const p1 = pickNextUnplayedIndex(3, []);
+    const p2 = pickNextUnplayedIndex(3, p1.nextPlayed);
+    const p3 = pickNextUnplayedIndex(3, p2.nextPlayed);
+    expect(new Set([p1.index, p2.index, p3.index]).size).toBe(3);
+    const p4 = pickNextUnplayedIndex(3, p3.nextPlayed, p3.index);
+    expect(p4.index).not.toBe(p3.index);
+  });
+
+  it('recomputes daily currentStreak in real time and resets to 0 after missed days', async () => {
+    const staleRaw = {
+      daily: {
+        completedDates: ['2026-12-11', '2026-12-09', '2026-12-10', '2026-12-10'],
+        currentStreak: 3,
+        bestStreak: 3,
+        totalCompleted: 3,
+      },
+    };
+
+    // On 2026-12-12 (yesterday was completed), 3-day streak is still alive
+    const stillAlive = normalizePlayerStats(staleRaw, '2026-12-12');
+    expect(stillAlive.daily.completedDates).toEqual(['2026-12-09', '2026-12-10', '2026-12-11']);
+    expect(stillAlive.daily.currentStreak).toBe(3);
+    expect(stillAlive.daily.bestStreak).toBe(3);
+    expect(stillAlive.daily.totalCompleted).toBe(3);
+
+    // On 2026-12-13 (missed 2026-12-12), stale currentStreak=3 must auto-reset to 0 while keeping bestStreak=3
+    const broken = normalizePlayerStats(staleRaw, '2026-12-13');
+    expect(broken.daily.currentStreak).toBe(0);
+    expect(broken.daily.bestStreak).toBe(3);
+    expect(broken.daily.totalCompleted).toBe(3);
+
+    // Verify loadStats(storage, todayDateKey) also recomputes live across days
+    const storage = new MemoryStorageAdapter();
+    await saveStats(storage, stillAlive);
+
+    const loadedSameDay = await loadStats(storage, '2026-12-12');
+    expect(loadedSameDay.daily.currentStreak).toBe(3);
+
+    const loadedAfterGap = await loadStats(storage, '2026-12-14');
+    expect(loadedAfterGap.daily.currentStreak).toBe(0);
+    expect(loadedAfterGap.daily.bestStreak).toBe(3);
+  });
+});

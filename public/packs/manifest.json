@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "format": "pack-a-v1",
+  "generatedAt": "2026-12-12T14:27:04.217Z",
+  "seed": 20261212,
+  "totalPuzzles": 4000,
+  "tiers": {
+    "easy": {
+      "tier": "easy",
+      "file": "easy.txt",
+      "count": 1000,
+      "bytes": 92011,
+      "sha256": "602d94493fd10eeff72af8e799d9dbf44ff9cebed2af7b09b3631b5e286c5690",
+      "clueRange": [
+        32,
+        38
+      ],
+      "levelRange": [
+        1,
+        2
+      ],
+      "logicalCount": 1000,
+      "guessCount": 0,
+      "minScore": 45,
+      "maxScore": 65
+    },
+    "medium": {
+      "tier": "medium",
+      "file": "medium.txt",
+      "count": 1000,
+      "bytes": 92780,
+      "sha256": "5ae68b3771806065fe0de4512b889afa4285b749c8db84a440fd0253bcdfd07c",
+      "clueRange": [
+        24,
+        30
+      ],
+      "levelRange": [
+        3,
+        5
+      ],
+      "logicalCount": 1000,
+      "guessCount": 0,
+      "minScore": 73,
+      "maxScore": 292
+    },
+    "hard": {
+      "tier": "hard",
+      "file": "hard.txt",
+      "count": 1000,
+      "bytes": 91816,
+      "sha256": "221deb4533acb5f50964969be06785df1a9c7fd18dc864ecf2f8eeb92295e0f1",
+      "clueRange": [
+        19,
+        23
+      ],
+      "levelRange": [
+        6,
+        10
+      ],
+      "logicalCount": 1000,
+      "guessCount": 0,
+      "minScore": 118,
+      "maxScore": 698
+    },
+    "clue17": {
+      "tier": "clue17",
+      "file": "clue17.txt",
+      "count": 1000,
+      "bytes": 91977,
+      "sha256": "988d569c6a9e8526f576fd8cb3a05d920a95caea7f4ed4a6a5d68e5f5178654f",
+      "clueRange": [
+        17,
+        17
+      ],
+      "levelRange": [
+        3,
+        99
+      ],
+      "logicalCount": 1000,
+      "guessCount": 0,
+      "minScore": 150,
+      "maxScore": 628
+    }
+  }
+}

@@ -1,0 +1,685 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { COL_OF, ROW_OF } from '../core/index.ts';
+import type { DifficultyTier, Digit, PackManifest } from '../core/types.ts';
+import {
+  buildDailyEntry,
+  getLocalDateKey,
+  selectDailyChallenge,
+} from './packs/daily.ts';
+import { clearPackCache, loadManifest, loadTierPack } from './packs/loader.ts';
+import {
+  DEFAULT_SETTINGS,
+  applyActiveHint,
+  applySolutionFallbackHint,
+  createEmptyPlayedMap,
+  createEmptyPlayerStats,
+  createGameState,
+  dismissHint,
+  eraseCell,
+  fillLegalNotes,
+  pickNextUnplayedIndex,
+  pressDigit,
+  recordGameWin,
+  redo,
+  requestPlacementHint,
+  requestStepHint,
+  restartGame,
+  setErrorMode,
+  setInputMode,
+  setPaused,
+  setSelectedCell,
+  tapCell,
+  tickTimer,
+  toggleNotesMode,
+  undo,
+  type ErrorCheckMode,
+  type GameSettings,
+  type GameState,
+  type InputMode,
+  type PlayedIndexMap,
+  type PlayerStats,
+  type ThemeMode,
+} from './state/game-store.ts';
+import {
+  loadGameState,
+  loadPlayedMap,
+  loadSettings,
+  loadStats,
+  saveGameState,
+  savePlayedMap,
+  saveSettings,
+  saveStats,
+} from './state/persistence.ts';
+import { getWebStorage } from './storage/adapter.ts';
+import { Board } from './components/Board.tsx';
+import { Header } from './components/Header.tsx';
+import { HintBanner } from './components/HintBanner.tsx';
+import { Keypad } from './components/Keypad.tsx';
+import { SettingsDialog } from './components/SettingsDialog.tsx';
+import { StatsDialog } from './components/StatsDialog.tsx';
+import { WinDialog } from './components/WinDialog.tsx';
+import styles from './App.module.css';
+
+const THEME_CYCLE: readonly ThemeMode[] = ['light', 'dark', 'eyecare'];
+const TIMER_SAVE_INTERVAL_SEC = 8;
+
+type OpenDialog = null | 'stats' | 'settings' | 'win';
+
+function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolean {
+  if (!prev) return false;
+  return (
+    prev.elapsedSec !== next.elapsedSec &&
+    prev.source === next.source &&
+    prev.entry === next.entry &&
+    prev.grid === next.grid &&
+    prev.notes === next.notes &&
+    prev.hintCandidates === next.hintCandidates &&
+    prev.selectedCell === next.selectedCell &&
+    prev.activeDigit === next.activeDigit &&
+    prev.inputMode === next.inputMode &&
+    prev.notesMode === next.notesMode &&
+    prev.errorMode === next.errorMode &&
+    prev.status === next.status &&
+    prev.isPaused === next.isPaused &&
+    prev.mistakes === next.mistakes &&
+    prev.hintsUsed === next.hintsUsed &&
+    prev.undoStack === next.undoStack &&
+    prev.redoStack === next.redoStack &&
+    prev.activeHint === next.activeHint &&
+    prev.statsRecorded === next.statsRecorded &&
+    prev.startedAt === next.startedAt
+  );
+}
+
+function applyThemeToDocument(theme: ThemeMode): void {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', theme === 'dark' ? 'dark' : 'light');
+  }
+}
+
+export interface AppProps {
+  readonly compactHeader?: boolean;
+}
+
+export function App({ compactHeader = false }: AppProps) {
+  const storage = getWebStorage().stateStorage;
+  const todayDateKey = getLocalDateKey();
+
+  const [manifest, setManifest] = useState<PackManifest | null>(null);
+  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
+  const [stats, setStats] = useState<PlayerStats>(createEmptyPlayerStats);
+  const [playedMap, setPlayedMap] = useState<PlayedIndexMap>(createEmptyPlayedMap);
+  const [game, setGame] = useState<GameState | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
+  const [lastWinNewBest, setLastWinNewBest] = useState<boolean>(false);
+
+  const hydratedRef = useRef(false);
+  const gameRef = useRef<GameState | null>(game);
+  gameRef.current = game;
+  const lastSavedGameRef = useRef<GameState | null>(null);
+  const statsRef = useRef<PlayerStats>(stats);
+  statsRef.current = stats;
+  const playedMapRef = useRef(playedMap);
+  playedMapRef.current = playedMap;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const manifestRef = useRef(manifest);
+  manifestRef.current = manifest;
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const id = window.setTimeout(() => setToastMsg(null), 2400);
+    return () => window.clearTimeout(id);
+  }, [toastMsg]);
+
+  const startTierGame = useCallback(
+    async (
+      tier: DifficultyTier,
+      overrideManifest?: PackManifest | null,
+      overrideSettings?: GameSettings,
+      overridePlayed?: PlayedIndexMap,
+      excludeIndex?: number,
+    ) => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const mf = overrideManifest ?? manifestRef.current ?? (await loadManifest());
+        if (!manifestRef.current) setManifest(mf);
+
+        const pack = await loadTierPack(tier, mf);
+        const curPlayed = overridePlayed ?? playedMapRef.current;
+        const { index, nextPlayed } = pickNextUnplayedIndex(
+          pack.entries.length,
+          curPlayed[tier],
+          excludeIndex,
+        );
+        const updatedPlayed: PlayedIndexMap = {
+          ...curPlayed,
+          [tier]: nextPlayed,
+        };
+        setPlayedMap(updatedPlayed);
+        await savePlayedMap(storage, updatedPlayed);
+
+        const entry = pack.entries[index]!;
+        const activeSettings = overrideSettings ?? settingsRef.current;
+        const nextGame = createGameState(
+          entry,
+          { kind: 'pack', tier, puzzleIndex: index },
+          { settings: activeSettings },
+        );
+        setGame(nextGame);
+      } catch (err) {
+        setErrorMsg((err as Error).message || '题库加载失败');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [storage],
+  );
+
+  const startDailyGame = useCallback(async () => {
+    const dateKey = getLocalDateKey();
+    const current = gameRef.current;
+    if (
+      current &&
+      current.source.kind === 'daily' &&
+      current.source.dateKey === dateKey &&
+      current.status === 'playing'
+    ) {
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const mf = manifestRef.current ?? (await loadManifest());
+      if (!manifestRef.current) setManifest(mf);
+
+      const selection = selectDailyChallenge(dateKey, mf);
+      const pack = await loadTierPack(selection.tier, mf);
+      const baseEntry = pack.entries[selection.puzzleIndex]!;
+      const dailyEntry = buildDailyEntry(baseEntry, selection.transformSeed);
+
+      const nextGame = createGameState(
+        dailyEntry,
+        {
+          kind: 'daily',
+          tier: selection.tier,
+          puzzleIndex: selection.puzzleIndex,
+          dateKey,
+        },
+        { settings: settingsRef.current },
+      );
+      setGame(nextGame);
+    } catch (err) {
+      setErrorMsg((err as Error).message || '每日挑战加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Initial hydration on mount
+  useEffect(() => {
+    let cancelled = false;
+    hydratedRef.current = false;
+    async function init() {
+      try {
+        const [loadedSettings, loadedStats, loadedPlayed, savedGame] = await Promise.all([
+          loadSettings(storage),
+          loadStats(storage, getLocalDateKey()),
+          loadPlayedMap(storage),
+          loadGameState(storage),
+        ]);
+        if (cancelled) return;
+
+        setSettings(loadedSettings);
+        applyThemeToDocument(loadedSettings.theme);
+        setStats(loadedStats);
+        setPlayedMap(loadedPlayed);
+        settingsRef.current = loadedSettings;
+        statsRef.current = loadedStats;
+        playedMapRef.current = loadedPlayed;
+
+        let mf: PackManifest | null = null;
+        try {
+          mf = await loadManifest();
+          if (!cancelled) {
+            setManifest(mf);
+            manifestRef.current = mf;
+          }
+        } catch (mfErr) {
+          if (!savedGame) throw mfErr;
+        }
+
+        if (savedGame) {
+          const synced = setErrorMode(
+            setInputMode(savedGame, loadedSettings.inputMode),
+            loadedSettings.errorMode,
+          );
+          if (!cancelled) {
+            setGame(synced);
+            setLoading(false);
+          }
+        } else {
+          await startTierGame('easy', mf, loadedSettings, loadedPlayed);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg((err as Error).message || '初始化失败');
+          setLoading(false);
+        }
+      } finally {
+        if (!cancelled) {
+          hydratedRef.current = true;
+        }
+      }
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [storage, startTierGame]);
+
+  // Apply theme changes and persist settings
+  useEffect(() => {
+    applyThemeToDocument(settings.theme);
+    if (!hydratedRef.current) return;
+    void saveSettings(storage, settings);
+  }, [settings, storage]);
+
+  // Auto-save game state: immediate for board/notes/pause/win changes, throttled for pure timer ticks
+  useEffect(() => {
+    if (!game || !hydratedRef.current) return;
+
+    if (game.status === 'won' && !game.statsRecorded) {
+      const todayKey = getLocalDateKey();
+      const { stats: nextStats, isNewBest } = recordGameWin(statsRef.current, game, todayKey);
+      statsRef.current = nextStats;
+      setStats(nextStats);
+      setLastWinNewBest(isNewBest);
+      void saveStats(storage, nextStats);
+
+      const marked: GameState = { ...game, statsRecorded: true };
+      gameRef.current = marked;
+      lastSavedGameRef.current = marked;
+      setGame(marked);
+      void saveGameState(storage, marked);
+      setOpenDialog('win');
+      return;
+    }
+
+    const lastSaved = lastSavedGameRef.current;
+    if (lastSaved === game) return;
+
+    if (isOnlyElapsedSecChange(lastSaved, game)) {
+      if (game.elapsedSec - lastSaved!.elapsedSec < TIMER_SAVE_INTERVAL_SEC) {
+        return;
+      }
+    }
+
+    lastSavedGameRef.current = game;
+    void saveGameState(storage, game);
+  }, [game, storage]);
+
+  // 1-second game timer
+  useEffect(() => {
+    if (!game || game.status !== 'playing' || game.isPaused) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setGame((prev) => (prev ? tickTimer(prev, 1) : prev));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [game?.status, game?.isPaused]);
+
+  // Auto-pause on tab/panel hidden and immediately flush unsaved timer progress on hide/pagehide
+  useEffect(() => {
+    const flushGameState = (pauseIfPlaying: boolean) => {
+      const current = gameRef.current;
+      if (!current) return;
+      const next =
+        pauseIfPlaying && current.status === 'playing' && !current.isPaused
+          ? setPaused(current, true)
+          : current;
+      if (next !== current) {
+        gameRef.current = next;
+        setGame(next);
+      }
+      if (hydratedRef.current && lastSavedGameRef.current !== next) {
+        lastSavedGameRef.current = next;
+        void saveGameState(storage, next);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        flushGameState(true);
+      }
+    };
+
+    const onPageHide = () => {
+      flushGameState(true);
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [storage]);
+
+  // Global keyboard navigation and shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (openDialog !== null || !game) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          setGame((prev) => (prev ? undo(prev) : prev));
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+          e.preventDefault();
+          setGame((prev) => (prev ? redo(prev) : prev));
+        }
+        return;
+      }
+
+      if (e.altKey) return;
+
+      if (e.key === 'p' || e.key === 'P') {
+        if (game.status === 'playing') {
+          e.preventDefault();
+          setGame((prev) => (prev ? setPaused(prev, !prev.isPaused) : prev));
+        }
+        return;
+      }
+
+      if (game.isPaused || game.status !== 'playing') return;
+
+      if (e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        const digit = Number.parseInt(e.key, 10) as Digit;
+        setGame((prev) => (prev ? pressDigit(prev, digit) : prev));
+        return;
+      }
+
+      if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+        if (game.selectedCell !== null) {
+          e.preventDefault();
+          const cell = game.selectedCell;
+          setGame((prev) => (prev ? eraseCell(prev, cell) : prev));
+        }
+        return;
+      }
+
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        e.preventDefault();
+        setGame((prev) => {
+          if (!prev) return prev;
+          const cur = prev.selectedCell ?? 0;
+          let r = ROW_OF[cur]!;
+          let c = COL_OF[cur]!;
+          if (e.key === 'ArrowUp') r = (r + 8) % 9;
+          else if (e.key === 'ArrowDown') r = (r + 1) % 9;
+          else if (e.key === 'ArrowLeft') c = (c + 8) % 9;
+          else if (e.key === 'ArrowRight') c = (c + 1) % 9;
+          return setSelectedCell(prev, r * 9 + c);
+        });
+        return;
+      }
+
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        setGame((prev) => (prev ? toggleNotesMode(prev) : prev));
+        return;
+      }
+
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        const nextMode: InputMode =
+          game.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
+        setSettings((prev) => ({ ...prev, inputMode: nextMode }));
+        setGame((prev) => (prev ? setInputMode(prev, nextMode) : prev));
+        return;
+      }
+
+      if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        setGame((prev) =>
+          prev ? (e.shiftKey ? requestPlacementHint(prev) : requestStepHint(prev)) : prev,
+        );
+        return;
+      }
+
+      if (e.key === 'Enter' && game.activeHint) {
+        e.preventDefault();
+        setGame((prev) => (prev ? applyActiveHint(prev) : prev));
+        return;
+      }
+
+      if (e.key === 'Escape' && game.activeHint) {
+        e.preventDefault();
+        setGame((prev) => (prev ? dismissHint(prev) : prev));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [game, openDialog]);
+
+  const handleChangeTheme = useCallback((theme: ThemeMode) => {
+    setSettings((prev) => ({ ...prev, theme }));
+  }, []);
+
+  const handleCycleTheme = useCallback(() => {
+    setSettings((prev) => {
+      const idx = THEME_CYCLE.indexOf(prev.theme);
+      const nextTheme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]!;
+      return { ...prev, theme: nextTheme };
+    });
+  }, []);
+
+  const handleChangeErrorMode = useCallback((errorMode: ErrorCheckMode) => {
+    setSettings((prev) => ({ ...prev, errorMode }));
+    setGame((prev) => (prev ? setErrorMode(prev, errorMode) : prev));
+  }, []);
+
+  const handleChangeInputMode = useCallback((inputMode: InputMode) => {
+    setSettings((prev) => ({ ...prev, inputMode }));
+    setGame((prev) => (prev ? setInputMode(prev, inputMode) : prev));
+  }, []);
+
+  const handleSelectTier = useCallback(
+    (tier: DifficultyTier) => {
+      const excludeIdx =
+        game && game.source.kind === 'pack' && game.source.tier === tier
+          ? game.source.puzzleIndex
+          : undefined;
+      void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
+    },
+    [game, startTierGame],
+  );
+
+  const handleNewGame = useCallback(() => {
+    if (!game) {
+      void startTierGame('easy');
+      return;
+    }
+    const tier = game.source.tier;
+    const excludeIdx = game.source.kind === 'pack' ? game.source.puzzleIndex : undefined;
+    void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
+  }, [game, startTierGame]);
+
+  const handleResetStats = useCallback(() => {
+    const empty = createEmptyPlayerStats();
+    setStats(empty);
+    void saveStats(storage, empty);
+    showToast('已重置全部统计记录');
+  }, [storage, showToast]);
+
+  const handleClearCache = useCallback(async () => {
+    await clearPackCache();
+    showToast('已清理离线分片缓存，下次切换难度时将重新校验加载');
+  }, [showToast]);
+
+  const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
+  const isDaily = game?.source.kind === 'daily';
+  const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
+
+  return (
+    <div className={styles.page}>
+      <main className={styles.shell}>
+        <Header
+          game={game}
+          activeTier={activeTier}
+          isDaily={isDaily}
+          dailyDateKey={todayDateKey}
+          dailyCompleted={dailyCompleted}
+          theme={settings.theme}
+          loading={loading}
+          compactHeader={compactHeader}
+          onSelectTier={handleSelectTier}
+          onStartDaily={() => void startDailyGame()}
+          onNewGame={handleNewGame}
+          onTogglePause={() =>
+            setGame((prev) => (prev ? setPaused(prev, !prev.isPaused) : prev))
+          }
+          onCycleTheme={handleCycleTheme}
+          onOpenStats={() => setOpenDialog('stats')}
+          onOpenSettings={() => setOpenDialog('settings')}
+        />
+
+        {errorMsg ? (
+          <div className={styles.errorCard} role="alert">
+            <p>{errorMsg}</p>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={() => void startTierGame(activeTier)}
+            >
+              重试加载
+            </button>
+          </div>
+        ) : loading && !game ? (
+          <div className={styles.loadingBoard} aria-busy="true">
+            正在校验并加载离线题库…
+          </div>
+        ) : game ? (
+          <>
+            <Board
+              game={game}
+              onCellTap={(cell) => setGame((prev) => (prev ? tapCell(prev, cell) : prev))}
+              onResume={() => setGame((prev) => (prev ? setPaused(prev, false) : prev))}
+            />
+
+            {game.activeHint ? (
+              <HintBanner
+                activeHint={game.activeHint}
+                onApply={() => setGame((prev) => (prev ? applyActiveHint(prev) : prev))}
+                onJumpToPlacement={() =>
+                  setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
+                }
+                onRevealFallback={() =>
+                  setGame((prev) => (prev ? applySolutionFallbackHint(prev) : prev))
+                }
+                onDismiss={() => setGame((prev) => (prev ? dismissHint(prev) : prev))}
+              />
+            ) : null}
+
+            <Keypad
+              game={game}
+              onPressDigit={(digit) =>
+                setGame((prev) => (prev ? pressDigit(prev, digit) : prev))
+              }
+              onUndo={() => setGame((prev) => (prev ? undo(prev) : prev))}
+              onRedo={() => setGame((prev) => (prev ? redo(prev) : prev))}
+              onErase={() =>
+                setGame((prev) =>
+                  prev && prev.selectedCell !== null
+                    ? eraseCell(prev, prev.selectedCell)
+                    : prev,
+                )
+              }
+              onToggleNotes={() =>
+                setGame((prev) => (prev ? toggleNotesMode(prev) : prev))
+              }
+              onFillNotes={() =>
+                setGame((prev) => (prev ? fillLegalNotes(prev) : prev))
+              }
+              onStepHint={() =>
+                setGame((prev) => (prev ? requestStepHint(prev) : prev))
+              }
+              onPlacementHint={() =>
+                setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
+              }
+              onChangeInputMode={handleChangeInputMode}
+            />
+          </>
+        ) : null}
+
+        {toastMsg ? (
+          <div className={styles.toast} role="status" aria-live="polite">
+            {toastMsg}
+          </div>
+        ) : null}
+      </main>
+
+      <StatsDialog
+        open={openDialog === 'stats'}
+        stats={stats}
+        todayDateKey={todayDateKey}
+        onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
+        onResetStats={handleResetStats}
+      />
+
+      <SettingsDialog
+        open={openDialog === 'settings'}
+        settings={settings}
+        manifest={manifest}
+        canRestart={game !== null}
+        onClose={() => setOpenDialog((cur) => (cur === 'settings' ? null : cur))}
+        onChangeTheme={handleChangeTheme}
+        onChangeErrorMode={handleChangeErrorMode}
+        onChangeInputMode={handleChangeInputMode}
+        onRestartGame={() =>
+          setGame((prev) => (prev ? restartGame(prev) : prev))
+        }
+        onClearCache={() => void handleClearCache()}
+      />
+
+      <WinDialog
+        open={openDialog === 'win'}
+        game={game}
+        stats={stats}
+        isNewBest={lastWinNewBest}
+        onClose={() => setOpenDialog((cur) => (cur === 'win' ? null : cur))}
+        onNextPuzzle={handleNewGame}
+        onOpenStats={() => setOpenDialog('stats')}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,885 @@
+import {
+  ALL_CANDIDATES,
+  BOX_OF,
+  COL_OF,
+  DIFFICULTY_TIERS,
+  DIGIT_BIT,
+  DIGITS,
+  GRID_SIZE,
+  PEERS,
+  ROW_OF,
+  findBoardConflicts,
+  getNextHumanHint,
+  getNextPlacementChain,
+  humanSolve,
+  isValidSolution,
+  parsePuzzle,
+  solveFirstSolution,
+} from '../../core/index.ts';
+import type {
+  DifficultyTier,
+  Digit,
+  HumanHintResult,
+  PackEntry,
+  PlacementChainResult,
+} from '../../core/types.ts';
+import { getLocalDateKey, getPreviousDateKey } from '../packs/daily.ts';
+
+export type InputMode = 'cell-first' | 'digit-first';
+export type ErrorCheckMode = 'conflict' | 'solution';
+export type ThemeMode = 'light' | 'dark' | 'eyecare';
+export type GameStatus = 'playing' | 'won';
+
+export type PuzzleSource =
+  | {
+      readonly kind: 'pack';
+      readonly tier: DifficultyTier;
+      readonly puzzleIndex: number;
+    }
+  | {
+      readonly kind: 'daily';
+      readonly tier: DifficultyTier;
+      readonly puzzleIndex: number;
+      readonly dateKey: string;
+    };
+
+export interface HistorySnapshot {
+  readonly grid: Uint8Array;
+  readonly notes: Uint16Array;
+  readonly hintCandidates: Uint16Array | null;
+  readonly selectedCell: number | null;
+}
+
+export type ActiveHint =
+  | {
+      readonly mode: 'step';
+      readonly result: HumanHintResult;
+    }
+  | {
+      readonly mode: 'placement';
+      readonly result: PlacementChainResult;
+    };
+
+export interface GameSettings {
+  readonly theme: ThemeMode;
+  readonly inputMode: InputMode;
+  readonly errorMode: ErrorCheckMode;
+}
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  theme: 'light',
+  inputMode: 'cell-first',
+  errorMode: 'conflict',
+};
+
+export interface GameState {
+  readonly source: PuzzleSource;
+  readonly entry: PackEntry;
+  readonly puzzle: Uint8Array;
+  readonly solution: Uint8Array;
+  readonly grid: Uint8Array;
+  readonly notes: Uint16Array;
+  /**
+   * Controlled logical candidate state fed into getNextHumanHint / getNextPlacementChain.
+   * Never mutated during hint preview; updated only when applying a hint step.
+   */
+  readonly hintCandidates: Uint16Array | null;
+  readonly selectedCell: number | null;
+  readonly activeDigit: Digit | null;
+  readonly inputMode: InputMode;
+  readonly notesMode: boolean;
+  readonly errorMode: ErrorCheckMode;
+  readonly status: GameStatus;
+  readonly isPaused: boolean;
+  readonly elapsedSec: number;
+  readonly mistakes: number;
+  readonly hintsUsed: number;
+  readonly undoStack: readonly HistorySnapshot[];
+  readonly redoStack: readonly HistorySnapshot[];
+  readonly activeHint: ActiveHint | null;
+  readonly statsRecorded: boolean;
+  readonly startedAt: number;
+}
+
+export interface TierStats {
+  readonly completedCount: number;
+  readonly bestTimeSec: number | null;
+  readonly totalTimeSec: number;
+  readonly mistakeFreeCount: number;
+  readonly noHintCount: number;
+}
+
+export interface DailyStats {
+  readonly completedDates: readonly string[];
+  readonly currentStreak: number;
+  readonly bestStreak: number;
+  readonly totalCompleted: number;
+}
+
+export interface PlayerStats {
+  readonly tiers: Record<DifficultyTier, TierStats>;
+  readonly daily: DailyStats;
+}
+
+export type PlayedIndexMap = Record<DifficultyTier, readonly number[]>;
+
+export function createEmptyTierStats(): TierStats {
+  return {
+    completedCount: 0,
+    bestTimeSec: null,
+    totalTimeSec: 0,
+    mistakeFreeCount: 0,
+    noHintCount: 0,
+  };
+}
+
+export function createEmptyPlayerStats(): PlayerStats {
+  return {
+    tiers: {
+      easy: createEmptyTierStats(),
+      medium: createEmptyTierStats(),
+      hard: createEmptyTierStats(),
+      clue17: createEmptyTierStats(),
+    },
+    daily: {
+      completedDates: [],
+      currentStreak: 0,
+      bestStreak: 0,
+      totalCompleted: 0,
+    },
+  };
+}
+
+export function createEmptyPlayedMap(): PlayedIndexMap {
+  return {
+    easy: [],
+    medium: [],
+    hard: [],
+    clue17: [],
+  };
+}
+
+/**
+ * Computes the solved final grid at game start:
+ * - L-flagged puzzles use humanSolve({ recordSteps: false }) (< 0.1 ms)
+ * - G-flagged puzzles (or fallback) use solveFirstSolution
+ */
+export function computeSolution(entry: PackEntry): Uint8Array {
+  if (entry.flag === 'L') {
+    const res = humanSolve(entry.puzzle, { recordSteps: false });
+    if (res.solved) {
+      return new Uint8Array(res.finalGrid);
+    }
+  }
+  const solStr = solveFirstSolution(entry.puzzle);
+  if (!solStr) {
+    throw new Error('Puzzle has no valid solution');
+  }
+  const parsed = parsePuzzle(solStr);
+  if (!parsed) {
+    throw new Error('Invalid solution grid');
+  }
+  return parsed;
+}
+
+/**
+ * Computes legal 9-bit candidate masks for all empty cells based solely on current grid placements.
+ */
+export function computeLegalCandidates(grid: Uint8Array): Uint16Array {
+  const rowUsed = new Uint16Array(9);
+  const colUsed = new Uint16Array(9);
+  const boxUsed = new Uint16Array(9);
+
+  for (let i = 0; i < GRID_SIZE; i++) {
+    const v = grid[i]!;
+    if (v === 0) continue;
+    const bit = DIGIT_BIT[v]!;
+    rowUsed[ROW_OF[i]!]! |= bit;
+    colUsed[COL_OF[i]!]! |= bit;
+    boxUsed[BOX_OF[i]!]! |= bit;
+  }
+
+  const notes = new Uint16Array(GRID_SIZE);
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (grid[i] === 0) {
+      notes[i] =
+        ALL_CANDIDATES &
+        ~(rowUsed[ROW_OF[i]!]! | colUsed[COL_OF[i]!]! | boxUsed[BOX_OF[i]!]!);
+    }
+  }
+  return notes;
+}
+
+export interface CreateGameOptions {
+  readonly settings?: Partial<GameSettings>;
+  readonly startedAt?: number;
+}
+
+export function createGameState(
+  entry: PackEntry,
+  source: PuzzleSource,
+  options: CreateGameOptions = {},
+): GameState {
+  const puzzle = parsePuzzle(entry.puzzle);
+  if (!puzzle) {
+    throw new Error('Invalid puzzle string');
+  }
+  const solution = computeSolution(entry);
+  const settings = { ...DEFAULT_SETTINGS, ...options.settings };
+
+  // Pre-select the first empty cell for immediate keyboard ergonomics
+  let firstEmpty: number | null = null;
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (puzzle[i] === 0) {
+      firstEmpty = i;
+      break;
+    }
+  }
+
+  return {
+    source,
+    entry,
+    puzzle,
+    solution,
+    grid: new Uint8Array(puzzle),
+    notes: new Uint16Array(GRID_SIZE),
+    hintCandidates: null,
+    selectedCell: firstEmpty,
+    activeDigit: null,
+    inputMode: settings.inputMode,
+    notesMode: false,
+    errorMode: settings.errorMode,
+    status: 'playing',
+    isPaused: false,
+    elapsedSec: 0,
+    mistakes: 0,
+    hintsUsed: 0,
+    undoStack: [],
+    redoStack: [],
+    activeHint: null,
+    statsRecorded: false,
+    startedAt: options.startedAt ?? Date.now(),
+  };
+}
+
+function captureSnapshot(state: GameState): HistorySnapshot {
+  return {
+    grid: new Uint8Array(state.grid),
+    notes: new Uint16Array(state.notes),
+    hintCandidates: state.hintCandidates ? new Uint16Array(state.hintCandidates) : null,
+    selectedCell: state.selectedCell,
+  };
+}
+
+function checkSolved(grid: Uint8Array, solution: Uint8Array): boolean {
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (grid[i] !== solution[i]) {
+      return isValidSolution(grid);
+    }
+  }
+  return true;
+}
+
+function clearPeerNotes(notes: Uint16Array, cell: number, digit: Digit): void {
+  const clearBit = ~DIGIT_BIT[digit]!;
+  const peers = PEERS[cell]!;
+  for (let k = 0; k < 20; k++) {
+    notes[peers[k]!]! &= clearBit;
+  }
+}
+
+export function setInputMode(state: GameState, inputMode: InputMode): GameState {
+  if (state.inputMode === inputMode) return state;
+  return {
+    ...state,
+    inputMode,
+    activeDigit: inputMode === 'cell-first' ? null : state.activeDigit,
+  };
+}
+
+export function setErrorMode(state: GameState, errorMode: ErrorCheckMode): GameState {
+  if (state.errorMode === errorMode) return state;
+  return { ...state, errorMode };
+}
+
+export function toggleNotesMode(state: GameState, force?: boolean): GameState {
+  const next = force ?? !state.notesMode;
+  if (state.notesMode === next) return state;
+  return { ...state, notesMode: next };
+}
+
+export function setPaused(state: GameState, paused: boolean): GameState {
+  if (state.status !== 'playing') return state;
+  if (state.isPaused === paused) return state;
+  return { ...state, isPaused: paused };
+}
+
+export function tickTimer(state: GameState, deltaSec = 1): GameState {
+  if (state.status !== 'playing' || state.isPaused || deltaSec <= 0) return state;
+  return { ...state, elapsedSec: state.elapsedSec + deltaSec };
+}
+
+export function setSelectedCell(state: GameState, cell: number | null): GameState {
+  if (cell !== null && (cell < 0 || cell >= GRID_SIZE)) return state;
+  if (state.selectedCell === cell) return state;
+  return { ...state, selectedCell: cell };
+}
+
+export function setActiveDigit(state: GameState, digit: Digit | null): GameState {
+  if (state.activeDigit === digit) return state;
+  return { ...state, activeDigit: digit };
+}
+
+export function placeDigit(state: GameState, cell: number, digit: Digit): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (cell < 0 || cell >= GRID_SIZE) return state;
+  if (state.puzzle[cell] !== 0) return state; // immutable given
+  if (state.grid[cell] === digit) return state;
+
+  const snapshot = captureSnapshot(state);
+  const nextGrid = new Uint8Array(state.grid);
+  const nextNotes = new Uint16Array(state.notes);
+
+  nextGrid[cell] = digit;
+  nextNotes[cell] = 0;
+  clearPeerNotes(nextNotes, cell, digit);
+
+  const isWrong = digit !== state.solution[cell];
+  const won = checkSolved(nextGrid, state.solution);
+
+  return {
+    ...state,
+    grid: nextGrid,
+    notes: nextNotes,
+    hintCandidates: null, // manual board mutation invalidates cached logical eliminations
+    selectedCell: cell,
+    status: won ? 'won' : 'playing',
+    isPaused: won ? false : state.isPaused,
+    mistakes: isWrong ? state.mistakes + 1 : state.mistakes,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+    activeHint: null,
+  };
+}
+
+export function eraseCell(state: GameState, cell: number): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (cell < 0 || cell >= GRID_SIZE) return state;
+  if (state.puzzle[cell] !== 0) return state;
+  if (state.grid[cell] === 0 && state.notes[cell] === 0) return state;
+
+  const snapshot = captureSnapshot(state);
+  const nextGrid = new Uint8Array(state.grid);
+  const nextNotes = new Uint16Array(state.notes);
+
+  const gridChanged = nextGrid[cell] !== 0;
+  nextGrid[cell] = 0;
+  nextNotes[cell] = 0;
+
+  return {
+    ...state,
+    grid: nextGrid,
+    notes: nextNotes,
+    hintCandidates: gridChanged ? null : state.hintCandidates,
+    selectedCell: cell,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+    activeHint: gridChanged ? null : state.activeHint,
+  };
+}
+
+export function toggleNote(state: GameState, cell: number, digit: Digit): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (cell < 0 || cell >= GRID_SIZE) return state;
+  if (state.puzzle[cell] !== 0 || state.grid[cell] !== 0) return state;
+
+  const snapshot = captureSnapshot(state);
+  const nextNotes = new Uint16Array(state.notes);
+  nextNotes[cell] = nextNotes[cell]! ^ DIGIT_BIT[digit]!;
+
+  return {
+    ...state,
+    notes: nextNotes,
+    selectedCell: cell,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+  };
+}
+
+export function fillLegalNotes(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  const legal = computeLegalCandidates(state.grid);
+  let changed = false;
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (state.notes[i] !== legal[i]) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return state;
+
+  const snapshot = captureSnapshot(state);
+  return {
+    ...state,
+    notes: legal,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+  };
+}
+
+/**
+ * Dual-mode cell tap handler:
+ * - cell-first: selects the cell
+ * - digit-first: selects cell, and if activeDigit is locked on an editable cell,
+ *   toggles note (in notesMode) or places/erases activeDigit immediately
+ */
+export function tapCell(state: GameState, cell: number): GameState {
+  if (cell < 0 || cell >= GRID_SIZE) return state;
+  if (state.isPaused) return state;
+
+  const selectedState = setSelectedCell(state, cell);
+  if (state.status !== 'playing') return selectedState;
+
+  if (state.inputMode === 'digit-first' && state.activeDigit !== null) {
+    if (state.puzzle[cell] !== 0) {
+      return selectedState;
+    }
+    if (state.notesMode) {
+      return toggleNote(selectedState, cell, state.activeDigit);
+    }
+    if (state.grid[cell] === state.activeDigit) {
+      return eraseCell(selectedState, cell);
+    }
+    return placeDigit(selectedState, cell, state.activeDigit);
+  }
+
+  return selectedState;
+}
+
+/**
+ * Dual-mode keypad/keyboard digit handler:
+ * - digit-first: locks (or toggles off) activeDigit
+ * - cell-first: applies digit (or note) to selectedCell
+ */
+export function pressDigit(state: GameState, digit: Digit): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+
+  if (state.inputMode === 'digit-first') {
+    return setActiveDigit(state, state.activeDigit === digit ? null : digit);
+  }
+
+  if (state.selectedCell === null) return state;
+  if (state.notesMode) {
+    return toggleNote(state, state.selectedCell, digit);
+  }
+  return placeDigit(state, state.selectedCell, digit);
+}
+
+export function undo(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (state.undoStack.length === 0) return state;
+
+  const prev = state.undoStack[state.undoStack.length - 1]!;
+  const current = captureSnapshot(state);
+
+  return {
+    ...state,
+    grid: new Uint8Array(prev.grid),
+    notes: new Uint16Array(prev.notes),
+    hintCandidates: prev.hintCandidates ? new Uint16Array(prev.hintCandidates) : null,
+    selectedCell: prev.selectedCell,
+    undoStack: state.undoStack.slice(0, -1),
+    redoStack: [...state.redoStack, current],
+    activeHint: null,
+  };
+}
+
+export function redo(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (state.redoStack.length === 0) return state;
+
+  const next = state.redoStack[state.redoStack.length - 1]!;
+  const current = captureSnapshot(state);
+
+  return {
+    ...state,
+    grid: new Uint8Array(next.grid),
+    notes: new Uint16Array(next.notes),
+    hintCandidates: next.hintCandidates ? new Uint16Array(next.hintCandidates) : null,
+    selectedCell: next.selectedCell,
+    undoStack: [...state.undoStack, current],
+    redoStack: state.redoStack.slice(0, -1),
+    activeHint: null,
+  };
+}
+
+/**
+ * Previews the next single human logical step using controlled hintCandidates.
+ * Strictly read-only on grid, notes, and hintCandidates until applyActiveHint is invoked.
+ */
+export function requestStepHint(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  const result = getNextHumanHint(state.grid, state.hintCandidates ?? undefined);
+  return {
+    ...state,
+    activeHint: { mode: 'step', result },
+  };
+}
+
+/**
+ * Previews a placement chain via getNextPlacementChain.
+ * Strictly read-only on grid, notes, and hintCandidates during preview!
+ */
+export function requestPlacementHint(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  const result = getNextPlacementChain(state.grid, state.hintCandidates ?? undefined);
+  return {
+    ...state,
+    activeHint: { mode: 'placement', result },
+  };
+}
+
+export function dismissHint(state: GameState): GameState {
+  if (state.activeHint === null) return state;
+  return { ...state, activeHint: null };
+}
+
+/**
+ * Applies the currently previewed hint step or placement chain, updating
+ * grid, notes, and controlled hintCandidates atomically as an undoable move.
+ */
+export function applyActiveHint(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused || !state.activeHint) return state;
+
+  const { activeHint } = state;
+
+  if (activeHint.mode === 'step') {
+    const res = activeHint.result;
+    if (res.status !== 'step') return state;
+
+    const snapshot = captureSnapshot(state);
+    const nextGrid = new Uint8Array(state.grid);
+    const nextNotes = new Uint16Array(state.notes);
+    let nextSelected = state.selectedCell;
+
+    for (const placement of res.step.placements) {
+      nextGrid[placement.cell] = placement.digit;
+      nextNotes[placement.cell] = 0;
+      clearPeerNotes(nextNotes, placement.cell, placement.digit);
+      nextSelected = placement.cell;
+    }
+
+    for (const elim of res.step.eliminations) {
+      if (nextGrid[elim.cell] !== 0) continue;
+      let elimMask = 0;
+      for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
+      if (nextNotes[elim.cell] === 0) {
+        // Show post-elimination candidate mask on affected cells when user had no notes there yet
+        nextNotes[elim.cell] = res.candidates[elim.cell]!;
+      } else {
+        nextNotes[elim.cell] = nextNotes[elim.cell]! & ~elimMask;
+      }
+      if (nextSelected === null) nextSelected = elim.cell;
+    }
+
+    const won = checkSolved(nextGrid, state.solution);
+    return {
+      ...state,
+      grid: nextGrid,
+      notes: nextNotes,
+      hintCandidates: new Uint16Array(res.candidates),
+      selectedCell: nextSelected,
+      status: won ? 'won' : 'playing',
+      isPaused: won ? false : state.isPaused,
+      hintsUsed: state.hintsUsed + 1,
+      undoStack: [...state.undoStack, snapshot],
+      redoStack: [],
+      activeHint: null,
+    };
+  }
+
+  // Placement chain mode
+  const res = activeHint.result;
+  if (res.status !== 'placement') return state;
+
+  const snapshot = captureSnapshot(state);
+  const nextGrid = new Uint8Array(state.grid);
+  const nextNotes = new Uint16Array(state.notes);
+
+  // Sync eliminations from intermediate steps onto existing user notes
+  for (const elimStep of res.eliminationSteps) {
+    for (const elim of elimStep.eliminations) {
+      if (nextNotes[elim.cell] !== 0) {
+        let elimMask = 0;
+        for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
+        nextNotes[elim.cell] = nextNotes[elim.cell]! & ~elimMask;
+      }
+    }
+  }
+
+  const { cell, digit } = res.placement;
+  nextGrid[cell] = digit;
+  nextNotes[cell] = 0;
+  clearPeerNotes(nextNotes, cell, digit);
+
+  const won = checkSolved(nextGrid, state.solution);
+  return {
+    ...state,
+    grid: nextGrid,
+    notes: nextNotes,
+    hintCandidates: new Uint16Array(res.candidates),
+    selectedCell: cell,
+    status: won ? 'won' : 'playing',
+    isPaused: won ? false : state.isPaused,
+    hintsUsed: state.hintsUsed + 1,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+    activeHint: null,
+  };
+}
+
+/**
+ * Fallback reveal for G-flagged puzzles when L1-L10 human logic returns 'stuck'.
+ */
+export function applySolutionFallbackHint(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+
+  let targetCell: number | null = null;
+  if (
+    state.activeHint &&
+    state.activeHint.result.status === 'stuck' &&
+    state.activeHint.result.bottleneckCells.length > 0
+  ) {
+    targetCell = state.activeHint.result.bottleneckCells[0]!;
+  } else if (state.selectedCell !== null && state.grid[state.selectedCell] === 0) {
+    targetCell = state.selectedCell;
+  } else {
+    for (let i = 0; i < GRID_SIZE; i++) {
+      if (state.grid[i] === 0) {
+        targetCell = i;
+        break;
+      }
+    }
+  }
+  if (targetCell === null) return state;
+
+  const digit = state.solution[targetCell] as Digit;
+  const snapshot = captureSnapshot(state);
+  const nextGrid = new Uint8Array(state.grid);
+  const nextNotes = new Uint16Array(state.notes);
+
+  nextGrid[targetCell] = digit;
+  nextNotes[targetCell] = 0;
+  clearPeerNotes(nextNotes, targetCell, digit);
+
+  const won = checkSolved(nextGrid, state.solution);
+  return {
+    ...state,
+    grid: nextGrid,
+    notes: nextNotes,
+    hintCandidates: null,
+    selectedCell: targetCell,
+    status: won ? 'won' : 'playing',
+    isPaused: won ? false : state.isPaused,
+    hintsUsed: state.hintsUsed + 1,
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+    activeHint: null,
+  };
+}
+
+export function restartGame(state: GameState): GameState {
+  return createGameState(state.entry, state.source, {
+    settings: {
+      inputMode: state.inputMode,
+      errorMode: state.errorMode,
+    },
+  });
+}
+
+/**
+ * Computes currently highlighted error cells according to errorMode:
+ * - 'conflict': duplicate digits in any row/col/box
+ * - 'solution': user-entered digits disagreeing with precomputed solution
+ */
+export function getErrorCells(state: GameState): Set<number> {
+  if (state.errorMode === 'conflict') {
+    return new Set(findBoardConflicts(state.grid));
+  }
+  const errors = new Set<number>();
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if (state.puzzle[i] === 0 && state.grid[i] !== 0 && state.grid[i] !== state.solution[i]) {
+      errors.add(i);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Returns remaining count (0..9) needed for each digit 1..9 on the current grid.
+ */
+export function getRemainingDigitCounts(grid: Uint8Array): Record<Digit, number> {
+  const placed = new Uint8Array(10);
+  for (let i = 0; i < GRID_SIZE; i++) {
+    const v = grid[i]!;
+    if (v >= 1 && v <= 9) {
+      placed[v]!++;
+    }
+  }
+  const out = {} as Record<Digit, number>;
+  for (const d of DIGITS) {
+    out[d] = Math.max(0, 9 - placed[d]!);
+  }
+  return out;
+}
+
+/**
+ * Recomputes daily streak metrics from sorted unique YYYY-MM-DD completed dates.
+ */
+export function computeDailyStreaks(
+  completedDates: readonly string[],
+  referenceTodayKey?: string,
+): { readonly currentStreak: number; readonly bestStreak: number } {
+  const unique = Array.from(new Set(completedDates)).sort();
+  if (unique.length === 0) {
+    return { currentStreak: 0, bestStreak: 0 };
+  }
+
+  let bestStreak = 1;
+  let run = 1;
+  for (let i = 1; i < unique.length; i++) {
+    const prevExpected = getPreviousDateKey(unique[i]!);
+    if (prevExpected === unique[i - 1]) {
+      run++;
+      if (run > bestStreak) bestStreak = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const dateSet = new Set(unique);
+  const latest = referenceTodayKey ?? unique[unique.length - 1]!;
+  let cursor = dateSet.has(latest) ? latest : getPreviousDateKey(latest);
+  let currentStreak = 0;
+  while (dateSet.has(cursor)) {
+    currentStreak++;
+    cursor = getPreviousDateKey(cursor);
+  }
+
+  return { currentStreak, bestStreak };
+}
+
+export function recordGameWin(
+  stats: PlayerStats,
+  state: GameState,
+  todayDateKey?: string,
+): { readonly stats: PlayerStats; readonly isNewBest: boolean } {
+  const tier = state.source.tier;
+  const prevTier = stats.tiers[tier];
+  const isNewBest = prevTier.bestTimeSec === null || state.elapsedSec < prevTier.bestTimeSec;
+
+  const nextTier: TierStats = {
+    completedCount: prevTier.completedCount + 1,
+    bestTimeSec: isNewBest ? state.elapsedSec : prevTier.bestTimeSec,
+    totalTimeSec: prevTier.totalTimeSec + state.elapsedSec,
+    mistakeFreeCount: prevTier.mistakeFreeCount + (state.mistakes === 0 ? 1 : 0),
+    noHintCount: prevTier.noHintCount + (state.hintsUsed === 0 ? 1 : 0),
+  };
+
+  let nextDaily = stats.daily;
+  if (state.source.kind === 'daily') {
+    const dateKey = state.source.dateKey;
+    const alreadyCompleted = stats.daily.completedDates.includes(dateKey);
+    const nextDates = alreadyCompleted
+      ? stats.daily.completedDates
+      : [...stats.daily.completedDates, dateKey].sort();
+    const streaks = computeDailyStreaks(nextDates, todayDateKey ?? dateKey);
+    nextDaily = {
+      completedDates: nextDates,
+      currentStreak: streaks.currentStreak,
+      bestStreak: streaks.bestStreak,
+      totalCompleted: nextDates.length,
+    };
+  }
+
+  return {
+    stats: {
+      tiers: {
+        ...stats.tiers,
+        [tier]: nextTier,
+      },
+      daily: nextDaily,
+    },
+    isNewBest,
+  };
+}
+
+/**
+ * Picks the next unplayed puzzle index within [0, totalCount) without duplicates,
+ * wrapping around cleanly once all puzzles in the tier have been played.
+ */
+export function pickNextUnplayedIndex(
+  totalCount: number,
+  played: readonly number[],
+  excludeIndex?: number,
+): { readonly index: number; readonly nextPlayed: readonly number[] } {
+  if (totalCount <= 0) {
+    throw new Error('totalCount must be > 0');
+  }
+  const playedSet = new Set(played.filter((idx) => idx >= 0 && idx < totalCount));
+  if (playedSet.size >= totalCount) {
+    playedSet.clear();
+  }
+
+  let chosen = -1;
+  for (let i = 0; i < totalCount; i++) {
+    if (!playedSet.has(i) && i !== excludeIndex) {
+      chosen = i;
+      break;
+    }
+  }
+  if (chosen === -1) {
+    chosen = excludeIndex !== undefined && totalCount > 1 ? (excludeIndex + 1) % totalCount : 0;
+  }
+
+  const nextPlayed = Array.from(new Set([...playedSet, chosen]));
+  return { index: chosen, nextPlayed };
+}
+
+export function normalizePlayerStats(
+  raw: Partial<PlayerStats> | null,
+  todayDateKey: string = getLocalDateKey(),
+): PlayerStats {
+  const base = createEmptyPlayerStats();
+  if (!raw) return base;
+  const tiers = { ...base.tiers };
+  if (raw.tiers) {
+    for (const t of DIFFICULTY_TIERS) {
+      const item = raw.tiers[t];
+      if (item) {
+        tiers[t] = {
+          completedCount: item.completedCount ?? 0,
+          bestTimeSec: item.bestTimeSec ?? null,
+          totalTimeSec: item.totalTimeSec ?? 0,
+          mistakeFreeCount: item.mistakeFreeCount ?? 0,
+          noHintCount: item.noHintCount ?? 0,
+        };
+      }
+    }
+  }
+  const completedDates = Array.isArray(raw.daily?.completedDates)
+    ? Array.from(
+        new Set(raw.daily.completedDates.filter((d): d is string => typeof d === 'string')),
+      ).sort()
+    : [];
+  const streaks = computeDailyStreaks(completedDates, todayDateKey);
+  return {
+    tiers,
+    daily: {
+      completedDates,
+      currentStreak: streaks.currentStreak,
+      bestStreak: Math.max(raw.daily?.bestStreak ?? 0, streaks.bestStreak),
+      totalCompleted: completedDates.length,
+    },
+  };
+}
