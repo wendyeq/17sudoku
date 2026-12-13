@@ -5,6 +5,7 @@ import {
   type GameState,
   type InputMode,
 } from '../state/game-store.ts';
+import { CheckIcon } from './Icons.tsx';
 import styles from './Keypad.module.css';
 
 export interface KeypadProps {
@@ -90,7 +91,9 @@ export function Keypad({
               aria-label={`数字 ${digit}，剩余 ${left} 个`}
             >
               <span className={styles.digitNum}>{digit}</span>
-              <span className={styles.digitLeft}>{isDone ? '✓' : left}</span>
+              <span className={styles.digitLeft} aria-hidden="true">
+                {isDone ? <CheckIcon size={11} /> : left}
+              </span>
             </button>
           );
         })}
@@ -120,7 +123,7 @@ export function Keypad({
           className={styles.toolBtn}
           onClick={onErase}
           disabled={disabled || game.selectedCell === null}
-          title="擦除当前格 (Backspace)"
+          title="擦除当前格 (Backspace / Delete)"
         >
           擦除
         </button>
@@ -147,7 +150,7 @@ export function Keypad({
           className={`${styles.toolBtn} ${styles.hintBtn}`}
           onClick={onPlacementHint}
           disabled={disabled}
-          title="连续逻辑推理直达落子"
+          title="连续逻辑推理直达落子 (Shift+H)"
         >
           直达落子
         </button>

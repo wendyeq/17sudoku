@@ -9,3 +9,5 @@ sudoku17.txt
 .env
 .env.*
 *.log
+store-assets/.raw-ui/
+store-assets/icon-preview/

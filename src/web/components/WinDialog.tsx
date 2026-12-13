@@ -1,6 +1,7 @@
 import type { GameState, PlayerStats } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
+import { StarIcon } from './Icons.tsx';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './WinDialog.module.css';
 
@@ -60,7 +61,12 @@ export function WinDialog({
       }
     >
       <p className={styles.subtitle}>{subtitle}</p>
-      {isNewBest ? <div className={styles.bestBadge}>★ 刷新本难度最快纪录！</div> : null}
+      {isNewBest ? (
+        <div className={styles.bestBadge}>
+          <StarIcon size={13} />
+          <span>刷新本难度最快纪录！</span>
+        </div>
+      ) : null}
 
       <div className={styles.grid}>
         <div className={styles.card}>

@@ -9,6 +9,7 @@ import {
 import type { Digit } from '../../core/types.ts';
 import { getErrorCells, type ActiveHint, type GameState } from '../state/game-store.ts';
 import styles from './Board.module.css';
+import { PauseIcon } from './Icons.tsx';
 
 export interface BoardProps {
   readonly game: GameState;
@@ -206,7 +207,7 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
         <div className={styles.pauseOverlay} role="region" aria-label="游戏已暂停">
           <div className={styles.pauseCard}>
             <div className={styles.pauseIcon} aria-hidden="true">
-              ❚❚
+              <PauseIcon size={18} />
             </div>
             <p className={styles.pauseTitle}>游戏已暂停</p>
             <p className={styles.pauseSub}>计时已停止，棋盘内容已隐藏</p>

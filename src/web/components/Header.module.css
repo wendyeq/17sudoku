@@ -24,13 +24,13 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-xs);
-  background: var(--accent);
-  color: var(--text-inverse);
-  font-size: 13px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+}
+
+.dailyCheck {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success-text);
 }
 
 .brandTitle {
@@ -70,11 +70,6 @@
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-text);
-}
-
-.dailyCheck {
-  color: var(--success-text);
-  font-weight: 800;
 }
 
 .iconActions {

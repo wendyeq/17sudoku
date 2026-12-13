@@ -6,6 +6,7 @@ import {
   formatStepTitle,
 } from '../state/techniques.ts';
 import styles from './HintBanner.module.css';
+import { CloseIcon } from './Icons.tsx';
 
 export interface HintBannerProps {
   readonly activeHint: ActiveHint;
@@ -31,7 +32,7 @@ export function HintBanner({
         <div className={styles.head}>
           <span className={styles.badgeAlert}>规则冲突 · Conflict</span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         <p className={styles.zhText}>
@@ -49,7 +50,7 @@ export function HintBanner({
         <div className={styles.head}>
           <span className={styles.badgeAlert}>逻辑矛盾 · Contradiction</span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         <p className={styles.zhText}>
@@ -68,7 +69,7 @@ export function HintBanner({
         <div className={styles.head}>
           <span className={styles.badgeSuccess}>已完成 · Solved</span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         <p className={styles.zhText}>当前盘面已无空格，数独已完成。</p>
@@ -83,7 +84,7 @@ export function HintBanner({
         <div className={styles.head}>
           <span className={styles.badgeWarn}>超出 L1–L10 · Beyond Swordfish</span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         <p className={styles.zhText}>
@@ -109,7 +110,7 @@ export function HintBanner({
         <div className={styles.head}>
           <span className={styles.badge}>{formatStepTitle(step)}</span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         <p className={styles.zhText}>{formatStepExplanationZh(step)}</p>
@@ -142,7 +143,7 @@ export function HintBanner({
             直达落子 · {cellLabel(placement.cell)} = {placement.digit}
           </span>
           <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
-            ×
+            <CloseIcon size={14} />
           </button>
         </div>
         {result.eliminationSteps.length > 0 ? (

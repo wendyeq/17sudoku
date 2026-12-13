@@ -142,7 +142,7 @@ export function SettingsDialog({
         <p className={styles.desc}>
           {settings.errorMode === 'conflict'
             ? '仅在同行、同列、同宫出现重复数字时标红，保留纯粹推理体验。'
-            : '填入数字与唯一终盘不符时立即标红提示并计入错格数。'}
+            : '填入数字与唯一终盘不符时立即标红提示，并在顶部实时显示错格计数。'}
         </p>
       </div>
 
@@ -184,16 +184,16 @@ export function SettingsDialog({
             <span>填数或锁数 / 擦除</span>
           </li>
           <li>
-            <span>N / M</span>
-            <span>切换笔记 / 切换输入模式</span>
+            <span>N / M / P</span>
+            <span>笔记 / 输入模式 / 暂停</span>
           </li>
           <li>
-            <span>H / Enter</span>
-            <span>预览提示 / 应用提示</span>
+            <span>H / Shift+H / Enter</span>
+            <span>提示一步 / 直达落子 / 应用</span>
           </li>
           <li>
-            <span>Ctrl/Cmd + Z / P</span>
-            <span>撤销 / 暂停与继续</span>
+            <span>Ctrl/Cmd + Z / Shift+Z</span>
+            <span>撤销 / 重做</span>
           </li>
         </ul>
       </div>
@@ -258,7 +258,7 @@ export function SettingsDialog({
         </div>
         {manifest ? (
           <p className={styles.desc}>
-            离线题库 v{manifest.version} · 共 {manifest.totalPuzzles} 题（SHA-256 校验 · IndexedDB 缓存）
+            离线题库 v{manifest.version} · 共 {manifest.totalPuzzles.toLocaleString('en-US')} 题（SHA-256 校验 · 本地离线缓存）
           </p>
         ) : null}
       </div>

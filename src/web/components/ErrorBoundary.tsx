@@ -1,5 +1,11 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { KEY_GAME, KEY_PLAYED, KEY_SETTINGS, KEY_STATS } from '../state/persistence.ts';
+import {
+  KEY_GAME,
+  KEY_PLAYED,
+  KEY_PLAYED_V2,
+  KEY_SETTINGS,
+  KEY_STATS,
+} from '../state/persistence.ts';
 import { getWebStorage } from '../storage/adapter.ts';
 
 interface ErrorBoundaryProps {
@@ -33,6 +39,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         storage.remove(KEY_SETTINGS),
         storage.remove(KEY_STATS),
         storage.remove(KEY_PLAYED),
+        storage.remove(KEY_PLAYED_V2),
       ]);
     } finally {
       window.location.reload();
@@ -51,9 +58,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           margin: '48px auto',
           padding: 24,
           borderRadius: 12,
-          border: '1px solid var(--border, #d4d4d8)',
-          background: 'var(--surface, #ffffff)',
-          color: 'var(--text, #18181b)',
+          border: '1px solid var(--border-subtle, #d4d4d8)',
+          background: 'var(--bg-elevated, #ffffff)',
+          color: 'var(--text-primary, #18181b)',
           textAlign: 'center',
           fontFamily: 'system-ui, sans-serif',
         }}

@@ -4,6 +4,7 @@ import type { GameState, ResolvedTheme, ThemeMode } from '../state/game-store.ts
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
 import styles from './Header.module.css';
+import { BrandLogoIcon, CheckIcon, SettingsIcon, StatsIcon } from './Icons.tsx';
 
 export interface HeaderProps {
   readonly game: GameState | null;
@@ -55,6 +56,8 @@ export function Header({
       : `#${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
     : '加载中…';
 
+  const dailyLabel = compactHeader ? '每日挑战' : '每日';
+
   return (
     <header className={styles.header}>
       <div className={styles.topBar}>
@@ -62,7 +65,7 @@ export function Header({
           {compactHeader ? null : (
             <>
               <span className={styles.logoMark} aria-hidden="true">
-                17
+                <BrandLogoIcon size={26} />
               </span>
               <span className={styles.brandTitle}>Sudoku</span>
             </>
@@ -72,12 +75,21 @@ export function Header({
             className={`${styles.dailyBtn} ${compactHeader ? styles.dailyBtnCompact : ''} ${isDaily ? styles.dailyBtnActive : ''}`}
             onClick={onStartDaily}
             disabled={loading}
-            title={`每日挑战 (${dailyDateKey})`}
+            aria-label={
+              dailyCompleted
+                ? `${dailyLabel}（${dailyDateKey}，今日已打卡）`
+                : `${dailyLabel}（${dailyDateKey}）`
+            }
+            title={
+              dailyCompleted
+                ? `每日挑战 (${dailyDateKey} · 今日已打卡)`
+                : `每日挑战 (${dailyDateKey})`
+            }
           >
-            <span>{compactHeader ? '每日挑战' : '每日'}</span>
+            <span>{dailyLabel}</span>
             {dailyCompleted ? (
-              <span className={styles.dailyCheck} aria-label="今日已完成">
-                ✓
+              <span className={styles.dailyCheck} aria-hidden="true">
+                <CheckIcon size={13} />
               </span>
             ) : null}
           </button>
@@ -90,8 +102,8 @@ export function Header({
             onClick={onCycleTheme}
             aria-label={
               theme === 'auto'
-                ? `切换主题（当前：自动 · ${THEME_LABEL[resolvedTheme]}）`
-                : `切换主题（当前：${THEME_LABEL[resolvedTheme]}）`
+                ? `${THEME_LABEL[resolvedTheme]}（切换主题，当前跟随系统）`
+                : `${THEME_LABEL[resolvedTheme]}（切换主题）`
             }
             title={
               theme === 'auto'
@@ -110,34 +122,19 @@ export function Header({
             type="button"
             className={styles.iconBtn}
             onClick={onOpenStats}
-            aria-label="统计数据"
-            title="统计数据"
+            aria-label="通关统计"
+            title="通关统计"
           >
-            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true">
-              <path
-                d="M3.5 16.5V10.5M8.5 16.5V5.5M13.5 16.5V8.5M16.5 16.5H2.5"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-              />
-            </svg>
+            <StatsIcon size={17} />
           </button>
           <button
             type="button"
             className={styles.iconBtn}
             onClick={onOpenSettings}
-            aria-label="设置"
-            title="设置"
+            aria-label="偏好设置"
+            title="偏好设置"
           >
-            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true">
-              <circle cx="10" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.6" />
-              <path
-                d="M10 2.8v1.7M10 15.5v1.7M2.8 10h1.7M15.5 10h1.7M4.9 4.9l1.2 1.2M13.9 13.9l1.2 1.2M15.1 4.9l-1.2 1.2M6.1 13.9l-1.2 1.2"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
+            <SettingsIcon size={17} />
           </button>
         </div>
       </div>

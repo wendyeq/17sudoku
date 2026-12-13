@@ -22,26 +22,26 @@ Chinese (Simplified) — with English listing below
 ### 中文商店文案
 
 **简短描述（Short Description，≤ 132 字符）** [REQUIRED]
-离线极简纯逻辑数独侧边栏：4 档 4000 道精选与 17 线索题库、双模式输入、逐步逻辑提示与每日挑战。
+离线极简纯逻辑数独侧边栏：4 档 4000 道精选与 17 提示题库、双模式输入、逐步逻辑提示与每日挑战。
 
 **详细描述（Detailed Description）** [REQUIRED]
 
 随时打开浏览器侧边栏，零打扰地来一局完全离线、纯逻辑可解的数独。
 
 核心特性
-内置 4000 道精选数独题库，覆盖「入门」「进阶」「困难」与经典的「17 线索」四个难度档位，全部支持断网离线畅玩。
+内置 4,000 道精选数独题库，覆盖「入门」「进阶」「困难」与经典的「17提示」四个难度档位，全部支持断网离线畅玩。
 每天一道固定「每日挑战」，自动记录打卡日期、当前连胜与历史最佳连胜。
-支持「先选格再填数」与「先选数再连续落格」两种高效输入方式，随时一键切换，兼顾键鼠与触控习惯。
-贴心候选数笔记功能：可手动记笔记、一键补全全部合法候选数，填数时自动清理同行、同列、同宫的冗余候选数。
-真正教思路的逻辑提示：不仅告诉你下一格填什么，更逐步演示背后的推理步骤（从唯一余数到区块排除、数对数三、X-Wing 等），并在棋盘上直观高亮关键区域。
-支持「仅标冲突」与「实时判错」两种纠错偏好，无限步撤销与重做，以及「亮色」「暗黑」「护眼」三套视觉主题。
+支持「先选格再填数」与「先锁数再连点」两种高效输入方式，随时一键切换，兼顾键鼠与触控习惯。
+贴心候选数笔记功能：可手动记笔记、点击「一键候选」补全全部合法候选数，填数时自动清理同行、同列、同宫的冗余候选数。
+真正教思路的逻辑提示：不仅告诉你下一格填什么，更逐步演示背后的推理步骤（从唯一余数到区块排除、数对、三数组、X-Wing 等），并在棋盘上直观高亮关键区域。
+支持「仅标规则冲突」与「对照终盘即时判错」两种纠错偏好，无限步撤销与重做，默认跟随系统外观在「护眼」「暗黑」间自动切换（也可手动选择「护眼」「暗黑」「亮色」三套主题），并支持 JSON 进度备份导出与无损合并导入。
 切走标签页或收起侧边栏时自动暂停计时并保存进度，回来立刻接着解。
 
 使用方法
 1. 点击浏览器工具栏上的「17」图标，直接展开侧边栏棋盘。
-2. 在顶部选择「入门 / 进阶 / 困难 / 17 线索」或点击「每日」开始今日挑战。
+2. 在顶部选择「入门 / 进阶 / 困难 / 17提示」或点击「每日挑战」开始今日棋局。
 3. 使用键盘方向键与数字键 1–9，或直接点击棋盘与下方数字键盘完成填数与笔记。
-4. 遇到瓶颈时点击「一步提示」查看下一步逻辑推导，或点击「落格提示」直达下一个可确定的数字。
+4. 遇到瓶颈时点击「提示一步」查看下一步逻辑推导，或点击「直达落子」推演到下一个可确定的数字。
 
 隐私与离线承诺
 本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的当前棋局进度仅保存在本地，主题偏好、通关统计与已做题号记录（压缩位图）可随浏览器账号在你的设备间同步。
@@ -63,14 +63,14 @@ A fresh Daily Challenge every day with automatic streak tracking, completion his
 Two fast input styles: Cell-First (pick a square, then enter a digit) and Digit-First (lock a digit to tap multiple squares rapidly), plus full keyboard navigation and shortcuts.
 Smart pencil marks: toggle notes manually, auto-fill all valid candidates in one click, and let filled digits automatically clear conflicting peer notes.
 Step-by-step logical hints that explain the actual deduction behind each move—highlighting focus cells, eliminations, and placements instead of just spoiling an answer.
-Choose between Conflict-Only highlighting or Instant Mistake Check, with full undo/redo and three visual themes: Light, Dark, and Warm Eye-Care.
+Choose between Conflict-Only highlighting or Instant Mistake Check, with full undo/redo, lossless JSON progress export/import, and automatic system theme switching across Warm Eye-Care, Dark, and Light themes.
 Auto-pause and instant progress saving whenever you switch tabs or close the side panel, so you never lose your board or inflate your timer.
 
 How to Use
 1. Click the "17" icon in your browser toolbar to open the Sudoku side panel.
-2. Pick Easy, Medium, Hard, 17-Clue, or click Daily for today's challenge.
+2. Pick Easy, Medium, Hard, 17-Clue, or click Daily Challenge for today's puzzle.
 3. Play with mouse clicks or keyboard arrows and number keys (1–9), toggle Notes (N), or undo/redo anytime.
-4. Stuck on a tough grid? Click Step Hint to walk through the next logical deduction, or Placement Hint to jump straight to the next certain digit.
+4. Stuck on a tough grid? Click Step Hint (H) to walk through the next logical deduction, or Placement Hint (Shift+H) to jump straight to the next certain digit.
 
 Privacy & Offline First
 Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences, completion stats, and a compact played-puzzle bitset can sync across your own signed-in Chrome browsers.
@@ -81,13 +81,17 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
-| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `public-ext/icons/icon-128.png` |
-| Toolbar Icon (16px) | 16×16 PNG | ✅ Ready | `public-ext/icons/icon-16.png` |
+| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `store-assets/store-icon-128.png` |
+| Extension Icon (128px) | 128×128 PNG | ✅ Ready | `public-ext/icons/icon-128.png` |
 | Management Icon (48px) | 48×48 PNG | ✅ Ready | `public-ext/icons/icon-48.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | ⬜ Not created | Side panel active game (Light theme) |
-| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | Step-by-step logical hint highlight in action |
-| Screenshot 3 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | Dark & Eye-Care themes + Daily Challenge stats |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | Clean 17 Sudoku badge + board preview |
+| Toolbar Icon (16px) | 16×16 PNG | ✅ Ready | `public-ext/icons/icon-16.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 PNG (24-bit RGB) | ✅ Ready | `store-assets/01-sidepanel-hero.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 PNG (24-bit RGB) | ✅ Ready | `store-assets/02-logical-hints.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 PNG (24-bit RGB) | ✅ Ready | `store-assets/03-puzzles-and-notes.png` |
+| Screenshot 4 [RECOMMENDED] | 1280×800 PNG (24-bit RGB) | ✅ Ready | `store-assets/04-themes-and-daily.png` |
+| Screenshot 5 [RECOMMENDED] | 1280×800 PNG (24-bit RGB) | ✅ Ready | `store-assets/05-offline-privacy.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 PNG (24-bit RGB) | ✅ Ready | `store-assets/promo-small-440x280.png` |
+| Marquee Promo Tile [OPTIONAL] | 1400×560 PNG (24-bit RGB) | ✅ Ready | `store-assets/promo-marquee-1400x560.png` |
 
 ### Screenshot Notes
 - Capture the extension running inside Chrome's real Side Panel alongside a clean neutral webpage so reviewers and users clearly see the side-by-side experience.

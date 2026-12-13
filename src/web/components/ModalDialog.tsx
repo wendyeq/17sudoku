@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { CloseIcon } from './Icons.tsx';
 import styles from './ModalDialog.module.css';
 
 export interface ModalDialogProps {
@@ -102,7 +103,7 @@ export function ModalDialog({ open, title, onClose, children, footer }: ModalDia
               className={styles.closeBtn}
               aria-label="关闭弹窗"
             >
-              ×
+              <CloseIcon size={16} />
             </button>
           </form>
         </header>
