@@ -119,6 +119,7 @@ export function App({ compactHeader = false }: AppProps) {
   const [lastWinNewBest, setLastWinNewBest] = useState<boolean>(false);
 
   const hydratedRef = useRef(false);
+  const prevGameStatusRef = useRef<GameState['status'] | null>(null);
   const gameRef = useRef<GameState | null>(game);
   gameRef.current = game;
   const lastSavedGameRef = useRef<GameState | null>(null);
@@ -300,6 +301,9 @@ export function App({ compactHeader = false }: AppProps) {
   useEffect(() => {
     if (!game || !hydratedRef.current) return;
 
+    const prevStatus = prevGameStatusRef.current;
+    prevGameStatusRef.current = game.status;
+
     if (game.status === 'won' && !game.statsRecorded) {
       const todayKey = getLocalDateKey();
       const { stats: nextStats, isNewBest } = recordGameWin(statsRef.current, game, todayKey);
@@ -315,6 +319,11 @@ export function App({ compactHeader = false }: AppProps) {
       void saveGameState(storage, marked);
       setOpenDialog('win');
       return;
+    }
+
+    if (game.status === 'won' && prevStatus === 'playing') {
+      setLastWinNewBest(false);
+      setOpenDialog('win');
     }
 
     const lastSaved = lastSavedGameRef.current;
@@ -380,7 +389,8 @@ export function App({ compactHeader = false }: AppProps) {
   // Global keyboard navigation and shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (openDialog !== null || !game) return;
+      const currentGame = gameRef.current;
+      if (openDialog !== null || !currentGame) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -406,14 +416,14 @@ export function App({ compactHeader = false }: AppProps) {
       if (e.altKey) return;
 
       if (e.key === 'p' || e.key === 'P') {
-        if (game.status === 'playing') {
+        if (currentGame.status === 'playing') {
           e.preventDefault();
           setGame((prev) => (prev ? setPaused(prev, !prev.isPaused) : prev));
         }
         return;
       }
 
-      if (game.isPaused || game.status !== 'playing') return;
+      if (currentGame.isPaused || currentGame.status !== 'playing') return;
 
       if (e.key >= '1' && e.key <= '9') {
         e.preventDefault();
@@ -423,9 +433,9 @@ export function App({ compactHeader = false }: AppProps) {
       }
 
       if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
-        if (game.selectedCell !== null) {
+        if (currentGame.selectedCell !== null) {
           e.preventDefault();
-          const cell = game.selectedCell;
+          const cell = currentGame.selectedCell;
           setGame((prev) => (prev ? eraseCell(prev, cell) : prev));
         }
         return;
@@ -461,7 +471,7 @@ export function App({ compactHeader = false }: AppProps) {
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         const nextMode: InputMode =
-          game.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
+          currentGame.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
         setSettings((prev) => ({ ...prev, inputMode: nextMode }));
         setGame((prev) => (prev ? setInputMode(prev, nextMode) : prev));
         return;
@@ -475,13 +485,13 @@ export function App({ compactHeader = false }: AppProps) {
         return;
       }
 
-      if (e.key === 'Enter' && game.activeHint) {
+      if (e.key === 'Enter' && currentGame.activeHint) {
         e.preventDefault();
         setGame((prev) => (prev ? applyActiveHint(prev) : prev));
         return;
       }
 
-      if (e.key === 'Escape' && game.activeHint) {
+      if (e.key === 'Escape' && currentGame.activeHint) {
         e.preventDefault();
         setGame((prev) => (prev ? dismissHint(prev) : prev));
       }
@@ -489,7 +499,7 @@ export function App({ compactHeader = false }: AppProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [game, openDialog]);
+  }, [openDialog]);
 
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
     setSettings((prev) => ({ ...prev, theme }));

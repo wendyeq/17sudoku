@@ -9,7 +9,7 @@ import type {
   Stage2Record,
   Stage3Stats,
 } from './types.ts';
-import type { Stage3DeriveTask, Stage3DeriveTaskResult } from './worker.ts';
+import type { Stage3DeriveTask } from './worker.ts';
 import { WorkerPool, chunkArray } from './worker-pool.ts';
 
 async function selectByBatchedDerivation(
@@ -50,7 +50,7 @@ async function selectByBatchedDerivation(
       items,
     }));
 
-    const chunkResults = await pool.runBatch<Stage3DeriveTaskResult>(tasks);
+    const chunkResults = await pool.runBatch(tasks);
 
     outer: for (const cr of chunkResults) {
       for (const item of cr.results) {
@@ -359,7 +359,7 @@ export async function runStage3(
       deriveOptions: { easyMode: nsFull ? 'hs_only' : 'any' },
       items,
     }));
-    const chunkResults = await pool.runBatch<Stage3DeriveTaskResult>(tasks);
+    const chunkResults = await pool.runBatch(tasks);
 
     outer: for (const cr of chunkResults) {
       for (const item of cr.results) {

@@ -44,6 +44,12 @@ describe('bit-solver', () => {
     expect(sol17).not.toBeNull();
     expect(isValidSolution(sol17!)).toBe(true);
 
+    // Multi-solution board with limit = 1 reports 'found' (uniqueness not verified), not 'unique'
+    const res1 = solveBitmask('0'.repeat(81), 1);
+    expect(res1.status).toBe('found');
+    expect(res1.solutionCount).toBe(1);
+    expect(isValidSolution(res1.solutionString!)).toBe(true);
+
     // Multi-solution board still returns a valid first solution immediately
     const emptySol = solveFirstSolution('0'.repeat(81));
     expect(emptySol).not.toBeNull();

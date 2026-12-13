@@ -1,6 +1,13 @@
-import { DIFFICULTY_TIERS, GRID_SIZE, gridToString, parsePuzzle } from '../../core/index.ts';
-import type { Digit, PackEntry } from '../../core/types.ts';
-import { getLocalDateKey } from '../packs/daily.ts';
+import {
+  DIFFICULTY_TIERS,
+  GRID_SIZE,
+  gridToString,
+  isTechniqueCode,
+  isValidPuzzleString,
+  parsePuzzle,
+} from '../../core/index.ts';
+import type { DifficultyTier, Digit, PackEntry } from '../../core/types.ts';
+import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
@@ -63,19 +70,72 @@ function serializeSnapshot(snap: HistorySnapshot): SerializedSnapshot {
   };
 }
 
-function deserializeSnapshot(raw: SerializedSnapshot): HistorySnapshot | null {
-  const grid = parsePuzzle(raw.grid);
-  if (!grid || !Array.isArray(raw.notes) || raw.notes.length !== GRID_SIZE) return null;
-  const notes = new Uint16Array(raw.notes);
+const VALID_TIERS = new Set<string>(DIFFICULTY_TIERS);
+
+function isDifficultyTier(value: unknown): value is DifficultyTier {
+  return typeof value === 'string' && VALID_TIERS.has(value);
+}
+
+function isValidCellIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < GRID_SIZE;
+}
+
+function isValidDigit(value: unknown): value is Digit {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 9;
+}
+
+function validatePuzzleSource(raw: unknown): PuzzleSource | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  if (!isDifficultyTier(obj.tier)) return null;
+  if (
+    typeof obj.puzzleIndex !== 'number' ||
+    !Number.isInteger(obj.puzzleIndex) ||
+    obj.puzzleIndex < 0
+  ) {
+    return null;
+  }
+  if (obj.kind === 'pack') {
+    return { kind: 'pack', tier: obj.tier, puzzleIndex: obj.puzzleIndex };
+  }
+  if (obj.kind === 'daily' && isValidDateKey(obj.dateKey)) {
+    return { kind: 'daily', tier: obj.tier, puzzleIndex: obj.puzzleIndex, dateKey: obj.dateKey };
+  }
+  return null;
+}
+
+function validatePackEntry(raw: unknown): PackEntry | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.puzzle !== 'string' || !isValidPuzzleString(obj.puzzle)) return null;
+  if (typeof obj.maxTech !== 'string' || !isTechniqueCode(obj.maxTech)) return null;
+  if (typeof obj.score !== 'number' || !Number.isInteger(obj.score) || obj.score < 0) return null;
+  if (obj.flag !== 'L' && obj.flag !== 'G') return null;
+  if ((obj.flag === 'G') !== (obj.maxTech === 'GUESS')) return null;
+  return {
+    puzzle: obj.puzzle,
+    maxTech: obj.maxTech,
+    score: obj.score,
+    flag: obj.flag,
+  };
+}
+
+function deserializeSnapshot(raw: unknown): HistorySnapshot | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Partial<SerializedSnapshot>;
+  if (typeof obj.grid !== 'string') return null;
+  const grid = parsePuzzle(obj.grid);
+  if (!grid || !Array.isArray(obj.notes) || obj.notes.length !== GRID_SIZE) return null;
+  const notes = new Uint16Array(obj.notes);
   const hintCandidates =
-    Array.isArray(raw.hintCandidates) && raw.hintCandidates.length === GRID_SIZE
-      ? new Uint16Array(raw.hintCandidates)
+    Array.isArray(obj.hintCandidates) && obj.hintCandidates.length === GRID_SIZE
+      ? new Uint16Array(obj.hintCandidates)
       : null;
   return {
     grid,
     notes,
     hintCandidates,
-    selectedCell: raw.selectedCell,
+    selectedCell: isValidCellIndex(obj.selectedCell) ? obj.selectedCell : null,
   };
 }
 
@@ -112,7 +172,9 @@ export function deserializeGameState(raw: unknown): GameState | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const data = raw as Partial<SerializedGameState>;
   if (data.version !== 1) return null;
-  if (!data.source || !data.entry) return null;
+  const source = validatePuzzleSource(data.source);
+  const entry = validatePackEntry(data.entry);
+  if (!source || !entry) return null;
   if (typeof data.puzzle !== 'string' || typeof data.solution !== 'string' || typeof data.grid !== 'string') {
     return null;
   }
@@ -145,28 +207,40 @@ export function deserializeGameState(raw: unknown): GameState | null {
   }
 
   return {
-    source: data.source,
-    entry: data.entry,
+    source,
+    entry,
     puzzle,
     solution,
     grid,
     notes,
     hintCandidates,
-    selectedCell: typeof data.selectedCell === 'number' ? data.selectedCell : null,
-    activeDigit: data.activeDigit ?? null,
+    selectedCell: isValidCellIndex(data.selectedCell) ? data.selectedCell : null,
+    activeDigit: isValidDigit(data.activeDigit) ? data.activeDigit : null,
     inputMode: data.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
     notesMode: Boolean(data.notesMode),
     errorMode: data.errorMode === 'solution' ? 'solution' : 'conflict',
     status: data.status === 'won' ? 'won' : 'playing',
     isPaused: Boolean(data.isPaused) && data.status !== 'won',
-    elapsedSec: typeof data.elapsedSec === 'number' && data.elapsedSec >= 0 ? data.elapsedSec : 0,
-    mistakes: typeof data.mistakes === 'number' && data.mistakes >= 0 ? data.mistakes : 0,
-    hintsUsed: typeof data.hintsUsed === 'number' && data.hintsUsed >= 0 ? data.hintsUsed : 0,
+    elapsedSec:
+      typeof data.elapsedSec === 'number' && Number.isFinite(data.elapsedSec) && data.elapsedSec >= 0
+        ? Math.floor(data.elapsedSec)
+        : 0,
+    mistakes:
+      typeof data.mistakes === 'number' && Number.isFinite(data.mistakes) && data.mistakes >= 0
+        ? Math.floor(data.mistakes)
+        : 0,
+    hintsUsed:
+      typeof data.hintsUsed === 'number' && Number.isFinite(data.hintsUsed) && data.hintsUsed >= 0
+        ? Math.floor(data.hintsUsed)
+        : 0,
     undoStack,
     redoStack,
     activeHint: null,
     statsRecorded: Boolean(data.statsRecorded),
-    startedAt: typeof data.startedAt === 'number' ? data.startedAt : Date.now(),
+    startedAt:
+      typeof data.startedAt === 'number' && Number.isFinite(data.startedAt)
+        ? data.startedAt
+        : Date.now(),
   };
 }
 
@@ -185,7 +259,7 @@ export async function saveSettings(storage: StorageAdapter, settings: GameSettin
 
 export async function loadSettings(storage: StorageAdapter): Promise<GameSettings> {
   const raw = await storage.get<Partial<GameSettings>>(KEY_SETTINGS);
-  if (!raw) return DEFAULT_SETTINGS;
+  if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
   return {
     theme:
       raw.theme === 'dark' || raw.theme === 'eyecare' || raw.theme === 'light'
@@ -215,10 +289,12 @@ export async function savePlayedMap(storage: StorageAdapter, map: PlayedIndexMap
 export async function loadPlayedMap(storage: StorageAdapter): Promise<PlayedIndexMap> {
   const raw = await storage.get<Partial<PlayedIndexMap>>(KEY_PLAYED);
   const base = createEmptyPlayedMap();
-  if (!raw) return base;
+  if (!raw || typeof raw !== 'object') return base;
   for (const tier of DIFFICULTY_TIERS) {
     if (Array.isArray(raw[tier])) {
-      base[tier] = raw[tier]!.filter((n): n is number => typeof n === 'number' && Number.isInteger(n));
+      base[tier] = raw[tier]!.filter(
+        (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0,
+      );
     }
   }
   return base;

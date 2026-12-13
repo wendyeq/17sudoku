@@ -235,7 +235,7 @@ export function solveBitmask(
   const solStr = firstSolution ? gridToString(firstSolution) : null;
   if (solutionCount === 1) {
     return {
-      status: 'unique',
+      status: limit === 1 ? 'found' : 'unique',
       solutionCount: 1,
       solution: firstSolution,
       solutionString: solStr,

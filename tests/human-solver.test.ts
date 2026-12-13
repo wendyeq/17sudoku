@@ -265,6 +265,92 @@ describe('human-solver', () => {
     }
   });
 
+  it('detects unit-level missing-digit contradictions and does not misclassify maxSteps truncation as GUESS', () => {
+    // Every empty cell in Row 1 (R1C7..R1C9) still has candidates {7,8}, yet digit 9 has no legal
+    // cell left in Row 1 because R2C7=9 occupies Box 3 (no initial row/col/box duplicate conflict).
+    const board = new Uint8Array(81);
+    board[0] = 1;
+    board[1] = 2;
+    board[2] = 3;
+    board[3] = 4;
+    board[4] = 5;
+    board[5] = 6;
+    board[1 * 9 + 6] = 9; // R2C7 = 9 blocks 9 from R1C7..R1C9 (all in Box 3)
+
+    const res = humanSolve(board, { recordSteps: false });
+    expect(res.solved).toBe(false);
+    expect(res.hasContradiction).toBe(true);
+    expect(res.requiresGuess).toBe(false);
+    expect(res.contradictionCells).toEqual([6, 7, 8]);
+
+    const hint = getNextHumanHint(board);
+    expect(hint.status).toBe('contradiction');
+
+    // Truncating with small maxSteps must not mark requiresGuess / flag='G'
+    const truncated = humanSolve(EASY_CLASSIC, { maxSteps: 2, recordSteps: false });
+    expect(truncated.solved).toBe(false);
+    expect(truncated.requiresGuess).toBe(false);
+    expect(truncated.flag).toBe('L');
+    expect(truncated.techCounts.GUESS).toBe(0);
+  });
+
+  it('exercises column-based X-Wing and Swordfish via transposed fixtures and targeted patterns', () => {
+    const transpose = (p: string): string => {
+      let out = '';
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          out += p[c * 9 + r]!;
+        }
+      }
+      return out;
+    };
+
+    // Transposed real fixtures remain uniquely solvable and match bit-solver solution
+    for (const tech of ['XW', 'SF'] as const) {
+      const trans = transpose(FIXTURES_BY_MAX_TECH[tech]);
+      const transBit = solveBitmask(trans, 2);
+      expect(transBit.status).toBe('unique');
+      const transRes = humanSolve(trans, { recordSteps: true });
+      expect(transRes.solved).toBe(true);
+      expect(gridToString(transRes.finalGrid)).toBe(transBit.solutionString);
+    }
+
+    // Direct Col-based X-Wing pattern on digit 1 in Cols 1,4 & Rows 1,4 (eliminating 1 from R1C7, R4C7)
+    // All cells keep >= 4 candidates so L1..L7 and Row-based X-Wing do not fire first.
+    const emptyBoard = '0'.repeat(81);
+    const xwCands = new Uint16Array(81).fill(ALL_CANDIDATES);
+    const d1 = DIGIT_BIT[1]!;
+    for (const col of [0, 3]) {
+      for (let r = 0; r < 9; r++) {
+        if (r !== 0 && r !== 3) xwCands[r * 9 + col]! &= ~d1;
+      }
+    }
+    const xwHint = getNextHumanHint(emptyBoard, xwCands);
+    expect(xwHint.status).toBe('step');
+    if (xwHint.status === 'step') {
+      expect(xwHint.step.technique).toBe('XW');
+      expect(xwHint.step.explanation).toContain('in Cols 1,4 & Rows 1,4');
+      expect(xwHint.step.eliminations.length).toBeGreaterThan(0);
+      expect(xwHint.step.eliminations.every((e) => e.digits.includes(1))).toBe(true);
+    }
+
+    // Direct Col-based Swordfish pattern on digit 1 in Cols 1,4,7 & Rows 1,4,7
+    const sfCands = new Uint16Array(81).fill(ALL_CANDIDATES);
+    for (const col of [0, 3, 6]) {
+      for (let r = 0; r < 9; r++) {
+        if (r !== 0 && r !== 3 && r !== 6) sfCands[r * 9 + col]! &= ~d1;
+      }
+    }
+    const sfHint = getNextHumanHint(emptyBoard, sfCands);
+    expect(sfHint.status).toBe('step');
+    if (sfHint.status === 'step') {
+      expect(sfHint.step.technique).toBe('SF');
+      expect(sfHint.step.explanation).toContain('in Cols 1,4,7 & Rows 1,4,7');
+      expect(sfHint.step.eliminations.length).toBeGreaterThan(0);
+      expect(sfHint.step.eliminations.every((e) => e.digits.includes(1))).toBe(true);
+    }
+  });
+
   it('throws on malformed input or initial board conflict', () => {
     expect(() => humanSolve('bad')).toThrow();
     expect(() => humanSolve('11' + '0'.repeat(79))).toThrow(/Initial conflict/);

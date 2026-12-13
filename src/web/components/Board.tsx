@@ -1,12 +1,13 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   DIGIT_BIT,
   DIGITS,
   arePeers,
   cellLabel,
+  maskToDigits,
 } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
-import { getErrorCells, type GameState } from '../state/game-store.ts';
+import { getErrorCells, type ActiveHint, type GameState } from '../state/game-store.ts';
 import styles from './Board.module.css';
 
 export interface BoardProps {
@@ -22,13 +23,12 @@ interface HintHighlightInfo {
   readonly alertCells: ReadonlySet<number>;
 }
 
-function buildHintHighlights(game: GameState): HintHighlightInfo {
+function buildHintHighlights(hint: ActiveHint | null): HintHighlightInfo {
   const focusCells = new Set<number>();
   const placementMap = new Map<number, Digit>();
   const elimMap = new Map<number, Set<Digit>>();
   const alertCells = new Set<number>();
 
-  const hint = game.activeHint;
   if (!hint) {
     return { focusCells, placementMap, elimMap, alertCells };
   }
@@ -75,8 +75,25 @@ function buildHintHighlights(game: GameState): HintHighlightInfo {
 }
 
 export function Board({ game, onCellTap, onResume }: BoardProps) {
-  const errorCells = useMemo(() => getErrorCells(game), [game]);
-  const hintInfo = useMemo(() => buildHintHighlights(game), [game]);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const errorCells = useMemo(
+    () => getErrorCells(game),
+    [game.grid, game.puzzle, game.solution, game.errorMode],
+  );
+  const hintInfo = useMemo(() => buildHintHighlights(game.activeHint), [game.activeHint]);
+
+  // Keep roving-tabIndex DOM focus aligned with arrow-key cell navigation when focus is inside the grid
+  useEffect(() => {
+    if (game.isPaused || game.selectedCell === null) return;
+    const gridEl = gridRef.current;
+    if (!gridEl || !gridEl.contains(document.activeElement)) return;
+    const target = gridEl.querySelector<HTMLButtonElement>(
+      `button[data-cell="${game.selectedCell}"]`,
+    );
+    if (target && target !== document.activeElement) {
+      target.focus();
+    }
+  }, [game.selectedCell, game.isPaused]);
 
   const highlightedDigit: number =
     game.inputMode === 'digit-first' && game.activeDigit !== null
@@ -88,6 +105,7 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
   return (
     <div className={styles.boardShell}>
       <div
+        ref={gridRef}
         className={styles.grid}
         role="grid"
         aria-label="9×9 数独棋盘"
@@ -131,6 +149,9 @@ export function Board({ game, onCellTap, onResume }: BoardProps) {
                 labelParts.push(isGiven ? `题面 ${value}` : `已填 ${value}`);
               } else {
                 labelParts.push('空格');
+                if (noteMask !== 0) {
+                  labelParts.push(`笔记 ${maskToDigits(noteMask).join(' ')}`);
+                }
               }
               if (isError || isAlert) labelParts.push('存在错误或冲突');
 

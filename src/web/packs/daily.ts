@@ -4,6 +4,24 @@ import type { DifficultyTier, PackEntry, PackManifest } from '../../core/types.t
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
+ * Validates a YYYY-MM-DD local calendar date string (rejects invalid months/days like 2026-02-30).
+ */
+export function isValidDateKey(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = DATE_KEY_RE.exec(value);
+  if (!match) return false;
+  const year = Number.parseInt(match[1]!, 10);
+  const month = Number.parseInt(match[2]!, 10);
+  const day = Number.parseInt(match[3]!, 10);
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+/**
  * Returns local calendar date formatted as YYYY-MM-DD (never UTC-shifted).
  */
 export function getLocalDateKey(date: Date = new Date()): string {
@@ -83,8 +101,9 @@ export function selectDailyChallenge(
 }
 
 /**
- * Applies the deterministic isomorphic transform to a base pack entry while
- * preserving difficulty rating, technique, and uniqueness.
+ * Applies the deterministic isomorphic transform to a base pack entry.
+ * Preserves uniqueness and intrinsic logical difficulty (note: scan-order heuristic
+ * `score` stays copied from the base entry and is not recomputed on the client).
  */
 export function buildDailyEntry(entry: PackEntry, transformSeed: number): PackEntry {
   return {

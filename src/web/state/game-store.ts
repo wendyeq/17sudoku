@@ -23,7 +23,7 @@ import type {
   PackEntry,
   PlacementChainResult,
 } from '../../core/types.ts';
-import { getLocalDateKey, getPreviousDateKey } from '../packs/daily.ts';
+import { getLocalDateKey, getPreviousDateKey, isValidDateKey } from '../packs/daily.ts';
 
 export type InputMode = 'cell-first' | 'digit-first';
 export type ErrorCheckMode = 'conflict' | 'solution';
@@ -689,12 +689,16 @@ export function applySolutionFallbackHint(state: GameState): GameState {
 }
 
 export function restartGame(state: GameState): GameState {
-  return createGameState(state.entry, state.source, {
+  const fresh = createGameState(state.entry, state.source, {
     settings: {
       inputMode: state.inputMode,
       errorMode: state.errorMode,
     },
   });
+  return {
+    ...fresh,
+    statsRecorded: state.statsRecorded,
+  };
 }
 
 /**
@@ -846,39 +850,50 @@ export function pickNextUnplayedIndex(
   return { index: chosen, nextPlayed };
 }
 
+function toNonNegInt(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+}
+
 export function normalizePlayerStats(
   raw: Partial<PlayerStats> | null,
   todayDateKey: string = getLocalDateKey(),
 ): PlayerStats {
   const base = createEmptyPlayerStats();
-  if (!raw) return base;
+  if (!raw || typeof raw !== 'object') return base;
   const tiers = { ...base.tiers };
-  if (raw.tiers) {
+  if (raw.tiers && typeof raw.tiers === 'object') {
     for (const t of DIFFICULTY_TIERS) {
       const item = raw.tiers[t];
-      if (item) {
+      if (item && typeof item === 'object') {
+        const bestTime =
+          typeof item.bestTimeSec === 'number' &&
+          Number.isFinite(item.bestTimeSec) &&
+          item.bestTimeSec >= 0
+            ? Math.floor(item.bestTimeSec)
+            : null;
         tiers[t] = {
-          completedCount: item.completedCount ?? 0,
-          bestTimeSec: item.bestTimeSec ?? null,
-          totalTimeSec: item.totalTimeSec ?? 0,
-          mistakeFreeCount: item.mistakeFreeCount ?? 0,
-          noHintCount: item.noHintCount ?? 0,
+          completedCount: toNonNegInt(item.completedCount),
+          bestTimeSec: bestTime,
+          totalTimeSec: toNonNegInt(item.totalTimeSec),
+          mistakeFreeCount: toNonNegInt(item.mistakeFreeCount),
+          noHintCount: toNonNegInt(item.noHintCount),
         };
       }
     }
   }
   const completedDates = Array.isArray(raw.daily?.completedDates)
-    ? Array.from(
-        new Set(raw.daily.completedDates.filter((d): d is string => typeof d === 'string')),
-      ).sort()
+    ? Array.from(new Set(raw.daily.completedDates.filter(isValidDateKey))).sort()
     : [];
-  const streaks = computeDailyStreaks(completedDates, todayDateKey);
+  const safeTodayKey = isValidDateKey(todayDateKey) ? todayDateKey : getLocalDateKey();
+  const streaks = computeDailyStreaks(completedDates, safeTodayKey);
   return {
     tiers,
     daily: {
       completedDates,
       currentStreak: streaks.currentStreak,
-      bestStreak: Math.max(raw.daily?.bestStreak ?? 0, streaks.bestStreak),
+      bestStreak: Math.max(toNonNegInt(raw.daily?.bestStreak), streaks.bestStreak),
       totalCompleted: completedDates.length,
     },
   };

@@ -77,13 +77,36 @@ export function findBoardConflicts(grid: Uint8Array): number[] {
 }
 
 function collectContradictionCells(grid: Uint8Array, cand: Uint16Array): number[] {
-  const out: number[] = [];
+  let out: Set<number> | null = null;
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0 && cand[i] === 0) {
-      out.push(i);
+      if (out === null) out = new Set<number>();
+      out.add(i);
     }
   }
-  return out;
+  // Also detect unit-level contradictions: an unplaced digit has no legal cell left in a row/col/box
+  for (let u = 0; u < UNITS.length; u++) {
+    const cells = UNITS[u]!;
+    let placedMask = 0;
+    let candMask = 0;
+    for (let k = 0; k < 9; k++) {
+      const cell = cells[k]!;
+      const v = grid[cell]!;
+      if (v !== 0) {
+        placedMask |= DIGIT_BIT[v]!;
+      } else {
+        candMask |= cand[cell]!;
+      }
+    }
+    if ((placedMask | candMask) !== ALL_CANDIDATES) {
+      if (out === null) out = new Set<number>();
+      for (let k = 0; k < 9; k++) {
+        const cell = cells[k]!;
+        if (grid[cell] === 0) out.add(cell);
+      }
+    }
+  }
+  return out ? Array.from(out).sort((a, b) => a - b) : [];
 }
 
 function formatUnit(type: UnitType, index: number): string {
@@ -1310,7 +1333,7 @@ export function humanSolve(
     !solved &&
     !hasContradiction &&
     !earlyExitMode &&
-    (stalled || iterations >= maxSteps);
+    stalled;
 
   // Compute bottleneck cells (empty cells with minimum candidate count >= 2 at stall)
   const bottleneckCells: number[] = [];

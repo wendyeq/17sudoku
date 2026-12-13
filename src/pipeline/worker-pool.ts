@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { executeWorkerTask } from './worker.ts';
-import type { WorkerTask, WorkerTaskResult } from './worker.ts';
+import type { WorkerTask, WorkerTaskResult, WorkerTaskResultMap } from './worker.ts';
 
 interface PendingJob {
   readonly resolve: (value: WorkerTaskResult) => void;
@@ -109,7 +109,7 @@ export class WorkerPool {
     }
   }
 
-  run<T extends WorkerTaskResult>(task: WorkerTask): Promise<T> {
+  run<T extends WorkerTask>(task: T): Promise<WorkerTaskResultMap[T['kind']]> {
     if (this.closed) {
       return Promise.reject(new Error('WorkerPool is closed'));
     }
@@ -117,12 +117,12 @@ export class WorkerPool {
       return Promise.reject(this.fatalError);
     }
     if (this.inlineMode) {
-      return Promise.resolve(executeWorkerTask(task) as T);
+      return Promise.resolve(executeWorkerTask(task) as WorkerTaskResultMap[T['kind']]);
     }
     if (this.workers.length === 0) {
       return Promise.reject(new Error('WorkerPool has no active workers'));
     }
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<WorkerTaskResultMap[T['kind']]>((resolve, reject) => {
       const id = this.nextId++;
       this.queue.push({
         id,
@@ -136,8 +136,10 @@ export class WorkerPool {
     });
   }
 
-  async runBatch<T extends WorkerTaskResult>(tasks: readonly WorkerTask[]): Promise<T[]> {
-    return Promise.all(tasks.map((t) => this.run<T>(t)));
+  async runBatch<T extends WorkerTask>(
+    tasks: readonly T[],
+  ): Promise<WorkerTaskResultMap[T['kind']][]> {
+    return Promise.all(tasks.map((t) => this.run(t)));
   }
 
   private drain(): void {

@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeManifest, decodePack } from '../src/core/pack-codec.ts';
 import { dedupeSlidingWindow, exactClueOverlap } from '../src/pipeline/derive.ts';
 import { DEFAULT_SEED, parseCliArgs, runPipeline } from '../src/pipeline/index.ts';
+import { runStage4 } from '../src/pipeline/stage4.ts';
 import { WorkerPool } from '../src/pipeline/worker-pool.ts';
 
 const LINE1 =
@@ -163,6 +172,75 @@ describe('pipeline helpers, WorkerPool & end-to-end sample', () => {
         expect(entries.length).toBeGreaterThan(0);
       }
     } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('produces identical pack SHA-256 across different worker counts for the same seed', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), '17sudoku-det-'));
+    try {
+      const clue17Entries = decodePack(
+        readFileSync(resolve(process.cwd(), 'public/packs/clue17.txt'), 'utf8'),
+      );
+      const sampleInputPath = join(tmp, 'sample17.txt');
+      writeFileSync(
+        sampleInputPath,
+        clue17Entries.slice(-80).map((entry) => entry.puzzle).join('\n') + '\n',
+        'utf8',
+      );
+
+      const r1 = await runPipeline({
+        inputPath: sampleInputPath,
+        artifactsDir: join(tmp, 'art1'),
+        packsDir: join(tmp, 'packs1'),
+        seed: DEFAULT_SEED,
+        sample: 80,
+        workers: 1,
+        targetPerTier: 2,
+      });
+      const r2 = await runPipeline({
+        inputPath: sampleInputPath,
+        artifactsDir: join(tmp, 'art2'),
+        packsDir: join(tmp, 'packs2'),
+        seed: DEFAULT_SEED,
+        sample: 80,
+        workers: 2,
+        targetPerTier: 2,
+      });
+
+      for (const tier of ['easy', 'medium', 'hard', 'clue17'] as const) {
+        expect(r1.stage4.tiers[tier].sha256).toBe(r2.stage4.tiers[tier].sha256);
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it('does not overwrite existing packsDir when Stage 4 verification fails', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), '17sudoku-atomic-'));
+    const pool = new WorkerPool(1);
+    try {
+      const packsDir = join(tmp, 'packs');
+      mkdirSync(packsDir, { recursive: true });
+      const sentinelPath = join(packsDir, 'easy.txt');
+      writeFileSync(sentinelPath, 'sentinel-content\n', 'utf8');
+
+      await expect(
+        runStage4(
+          pool,
+          { easy: [], medium: [], hard: [], clue17: [] },
+          packsDir,
+          DEFAULT_SEED,
+          5, // expectedPerTier=5 forces verification failure
+        ),
+      ).rejects.toThrow(/Stage 4 verification failed/);
+
+      expect(readFileSync(sentinelPath, 'utf8')).toBe('sentinel-content\n');
+      expect(existsSync(join(packsDir, 'manifest.json'))).toBe(false);
+      // No leaked staging temp directory left behind
+      expect(readdirSync(tmp).filter((name) => name.startsWith('.packs-staging-'))).toEqual([]);
+    } finally {
+      await pool.close();
       rmSync(tmp, { recursive: true, force: true });
     }
   });

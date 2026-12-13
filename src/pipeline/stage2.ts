@@ -6,7 +6,7 @@ import {
 } from '../core/index.ts';
 import type { TechniqueCode } from '../core/types.ts';
 import type { Stage1Record, Stage2Record, Stage2Stats } from './types.ts';
-import type { Stage2Task, Stage2TaskResult } from './worker.ts';
+import type { Stage2Task } from './worker.ts';
 import { WorkerPool, chunkArray } from './worker-pool.ts';
 
 function percentile(sorted: readonly number[], p: number): number {
@@ -28,7 +28,7 @@ export async function runStage2(
     items,
   }));
 
-  const results = await pool.runBatch<Stage2TaskResult>(tasks);
+  const results = await pool.runBatch(tasks);
 
   const records: Stage2Record[] = [];
   for (const r of results) {

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Stage1Record, Stage1Stats } from './types.ts';
-import type { Stage1Task, Stage1TaskResult } from './worker.ts';
+import type { Stage1Task } from './worker.ts';
 import { WorkerPool, chunkArray } from './worker-pool.ts';
 
 export async function runStage1(
@@ -31,7 +31,7 @@ export async function runStage1(
     items,
   }));
 
-  const results = await pool.runBatch<Stage1TaskResult>(tasks);
+  const results = await pool.runBatch(tasks);
 
   const records: Stage1Record[] = [];
   let invalidFormatCount = 0;

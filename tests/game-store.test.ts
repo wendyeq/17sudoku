@@ -27,6 +27,7 @@ import {
   redo,
   requestPlacementHint,
   requestStepHint,
+  restartGame,
   setErrorMode,
   setInputMode,
   tapCell,
@@ -430,5 +431,89 @@ describe('game-store', () => {
     const loadedAfterGap = await loadStats(storage, '2026-12-14');
     expect(loadedAfterGap.daily.currentStreak).toBe(0);
     expect(loadedAfterGap.daily.bestStreak).toBe(3);
+  });
+
+  it('rejects corrupted/legacy saves and sanitizes malformed stats without throwing', () => {
+    const baseState = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    const validRaw = serializeGameState(baseState);
+
+    // Legacy version or missing/invalid source/entry => null
+    expect(deserializeGameState({ ...validRaw, version: 0 })).toBeNull();
+    expect(
+      deserializeGameState({
+        ...validRaw,
+        source: { kind: 'pack', tier: 'extreme', puzzleIndex: 0 },
+      }),
+    ).toBeNull();
+    expect(
+      deserializeGameState({
+        ...validRaw,
+        source: { kind: 'daily', tier: 'easy', puzzleIndex: 0, dateKey: 'not-a-date' },
+      }),
+    ).toBeNull();
+    expect(
+      deserializeGameState({
+        ...validRaw,
+        entry: { ...validRaw.entry, maxTech: 'BOGUS' },
+      }),
+    ).toBeNull();
+    expect(
+      deserializeGameState({
+        ...validRaw,
+        entry: { ...validRaw.entry, flag: 'G', maxTech: 'NS' },
+      }),
+    ).toBeNull();
+
+    // Out-of-range selectedCell/activeDigit & broken undo snapshot entries are sanitized safely
+    const sanitized = deserializeGameState({
+      ...validRaw,
+      selectedCell: 999,
+      activeDigit: 42,
+      elapsedSec: -10,
+      undoStack: [null, { grid: 'bad', notes: [] }],
+    });
+    expect(sanitized).not.toBeNull();
+    expect(sanitized!.selectedCell).toBeNull();
+    expect(sanitized!.activeDigit).toBeNull();
+    expect(sanitized!.elapsedSec).toBe(0);
+    expect(sanitized!.undoStack).toEqual([]);
+
+    // Malformed completedDates (including invalid calendar dates like 2026-02-30) never throw
+    const cleanedStats = normalizePlayerStats(
+      {
+        daily: {
+          completedDates: ['2026-12-12', 'bad-date', '2026-02-30', '2026-12-11'] as string[],
+          currentStreak: -5,
+          bestStreak: Number.NaN,
+          totalCompleted: 99,
+        },
+        tiers: {
+          easy: {
+            completedCount: -3,
+            bestTimeSec: -1,
+            totalTimeSec: Number.POSITIVE_INFINITY,
+            mistakeFreeCount: 2,
+            noHintCount: 1,
+          },
+        } as unknown as ReturnType<typeof createEmptyPlayerStats>['tiers'],
+      },
+      '2026-12-12',
+    );
+    expect(cleanedStats.daily.completedDates).toEqual(['2026-12-11', '2026-12-12']);
+    expect(cleanedStats.daily.currentStreak).toBe(2);
+    expect(cleanedStats.tiers.easy.completedCount).toBe(0);
+    expect(cleanedStats.tiers.easy.bestTimeSec).toBeNull();
+    expect(cleanedStats.tiers.easy.totalTimeSec).toBe(0);
+  });
+
+  it('preserves statsRecorded when restarting an already-won game', () => {
+    const playing = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    expect(restartGame(playing).statsRecorded).toBe(false);
+
+    const wonAndRecorded = { ...playing, status: 'won' as const, statsRecorded: true };
+    const replayed = restartGame(wonAndRecorded);
+    expect(replayed.status).toBe('playing');
+    expect(replayed.elapsedSec).toBe(0);
+    expect(replayed.statsRecorded).toBe(true);
   });
 });

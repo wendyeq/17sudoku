@@ -55,7 +55,7 @@ export interface SolveStep {
   readonly explanation: string;
 }
 
-export type BitSolveStatus = 'unique' | 'multiple' | 'none' | 'invalid';
+export type BitSolveStatus = 'unique' | 'found' | 'multiple' | 'none' | 'invalid';
 
 export interface BitSolveResult {
   readonly status: BitSolveStatus;

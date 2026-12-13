@@ -70,11 +70,14 @@ export type WorkerTask =
   | Stage3DeriveTask
   | Stage4VerifyTask;
 
-export type WorkerTaskResult =
-  | Stage1TaskResult
-  | Stage2TaskResult
-  | Stage3DeriveTaskResult
-  | Stage4VerifyTaskResult;
+export interface WorkerTaskResultMap {
+  readonly stage1: Stage1TaskResult;
+  readonly stage2: Stage2TaskResult;
+  readonly stage3_derive: Stage3DeriveTaskResult;
+  readonly stage4_verify: Stage4VerifyTaskResult;
+}
+
+export type WorkerTaskResult = WorkerTaskResultMap[WorkerTask['kind']];
 
 export function executeWorkerTask(task: WorkerTask): WorkerTaskResult {
   switch (task.kind) {

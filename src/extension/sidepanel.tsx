@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../web/App.tsx';
+import { ErrorBoundary } from '../web/components/ErrorBoundary.tsx';
 import { setPackUrlResolver } from '../web/packs/loader.ts';
 import { setStorageBundle } from '../web/storage/adapter.ts';
 import '../web/styles/tokens.css';
@@ -18,6 +19,8 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <App compactHeader />
+    <ErrorBoundary>
+      <App compactHeader />
+    </ErrorBoundary>
   </StrictMode>,
 );

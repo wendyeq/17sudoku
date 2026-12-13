@@ -47,7 +47,8 @@ export function createRng(seed: number): SeededRng {
 }
 
 /**
- * Generates a difficulty-preserving & uniqueness-preserving isomorphic Sudoku transform:
+ * Generates an isomorphic Sudoku transform preserving uniqueness and intrinsic logical difficulty
+ * (heuristic scores that depend on fixed scan order may still vary slightly across isomorphs):
  * - digit relabeling (1..9 permutation)
  * - optional transpose (diagonal reflection)
  * - band permutation & within-band row permutations
