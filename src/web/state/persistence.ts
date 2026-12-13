@@ -11,7 +11,6 @@ import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
-  createEmptyPlayedMap,
   normalizePlayerStats,
   type ErrorCheckMode,
   type GameSettings,
@@ -23,11 +22,21 @@ import {
   type PlayerStats,
   type PuzzleSource,
 } from './game-store.ts';
+import {
+  createEmptyCycles,
+  createEmptyPlayedProgress,
+  decodePlayedProgress,
+  mergePlayedProgress,
+  normalizePlayedProgress,
+  serializePlayedV2,
+  type PlayedProgress,
+} from './played-bitset.ts';
 
 export const KEY_GAME = 'game:v1';
 export const KEY_SETTINGS = 'settings:v1';
 export const KEY_STATS = 'stats:v1';
 export const KEY_PLAYED = 'played:v1';
+export const KEY_PLAYED_V2 = 'played:v2';
 
 interface SerializedSnapshot {
   readonly grid: string;
@@ -282,20 +291,63 @@ export async function loadStats(
   return normalizePlayerStats(raw, todayDateKey);
 }
 
-export async function savePlayedMap(storage: StorageAdapter, map: PlayedIndexMap): Promise<void> {
-  await storage.set(KEY_PLAYED, map);
-}
-
-export async function loadPlayedMap(storage: StorageAdapter): Promise<PlayedIndexMap> {
-  const raw = await storage.get<Partial<PlayedIndexMap>>(KEY_PLAYED);
-  const base = createEmptyPlayedMap();
-  if (!raw || typeof raw !== 'object') return base;
+function parseLegacyPlayedV1(raw: Partial<PlayedIndexMap>): PlayedProgress {
+  const indices: Record<DifficultyTier, number[]> = {
+    easy: [],
+    medium: [],
+    hard: [],
+    clue17: [],
+  };
   for (const tier of DIFFICULTY_TIERS) {
     if (Array.isArray(raw[tier])) {
-      base[tier] = raw[tier]!.filter(
+      indices[tier] = raw[tier]!.filter(
         (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0,
       );
     }
   }
-  return base;
+  return normalizePlayedProgress({
+    indices,
+    cycles: createEmptyCycles(),
+  });
+}
+
+export async function savePlayedProgress(
+  storage: StorageAdapter,
+  progress: PlayedProgress,
+): Promise<PlayedProgress> {
+  const latest = decodePlayedProgress(await storage.get<unknown>(KEY_PLAYED_V2));
+  const merged = latest
+    ? mergePlayedProgress(latest, progress)
+    : normalizePlayedProgress(progress);
+  await storage.set(KEY_PLAYED_V2, serializePlayedV2(merged));
+  return merged;
+}
+
+export async function loadPlayedProgress(storage: StorageAdapter): Promise<PlayedProgress> {
+  const [rawV2, rawV1] = await Promise.all([
+    storage.get<unknown>(KEY_PLAYED_V2),
+    storage.get<Partial<PlayedIndexMap>>(KEY_PLAYED),
+  ]);
+  const v2 = decodePlayedProgress(rawV2);
+
+  if (rawV1 && typeof rawV1 === 'object') {
+    const v1 = parseLegacyPlayedV1(rawV1);
+    const merged = v2 ? mergePlayedProgress(v2, v1) : v1;
+    await storage.set(KEY_PLAYED_V2, serializePlayedV2(merged));
+    await storage.remove(KEY_PLAYED);
+    return merged;
+  }
+
+  return v2 ?? createEmptyPlayedProgress();
+}
+
+export async function savePlayedMap(storage: StorageAdapter, map: PlayedIndexMap): Promise<void> {
+  const latest = decodePlayedProgress(await storage.get<unknown>(KEY_PLAYED_V2));
+  const cycles = latest?.cycles ?? createEmptyCycles();
+  await savePlayedProgress(storage, { indices: map, cycles });
+}
+
+export async function loadPlayedMap(storage: StorageAdapter): Promise<PlayedIndexMap> {
+  const progress = await loadPlayedProgress(storage);
+  return progress.indices;
 }

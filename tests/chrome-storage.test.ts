@@ -6,8 +6,33 @@ import {
   measureStorageItemBytes,
   type ChromeStorageApiLike,
   type ChromeStorageAreaLike,
+  type ChromeStorageChangeLike,
+  type ChromeStorageChangedCallback,
+  type ChromeStorageChangedEventLike,
 } from '../src/extension/chrome-storage.ts';
+import {
+  encodeIndicesToBase64,
+  serializePlayedV2,
+} from '../src/web/state/played-bitset.ts';
 import { MemoryStorageAdapter } from '../src/web/storage/adapter.ts';
+
+class MockChromeChangedEvent implements ChromeStorageChangedEventLike {
+  readonly listeners = new Set<ChromeStorageChangedCallback>();
+
+  addListener(callback: ChromeStorageChangedCallback): void {
+    this.listeners.add(callback);
+  }
+
+  removeListener(callback: ChromeStorageChangedCallback): void {
+    this.listeners.delete(callback);
+  }
+
+  emit(changes: Record<string, ChromeStorageChangeLike>, areaName: string): void {
+    for (const listener of Array.from(this.listeners)) {
+      listener(changes, areaName);
+    }
+  }
+}
 
 class MockChromeStorageArea implements ChromeStorageAreaLike {
   readonly data = new Map<string, unknown>();
@@ -79,13 +104,19 @@ afterEach(() => {
 });
 
 describe('ChromeStorageAdapter', () => {
-  it('routes game:v1 & played:v1 to chrome.storage.local and settings:v1 & stats:v1 to chrome.storage.sync', async () => {
+  it('routes game:v1 & legacy played:v1 to chrome.storage.local and settings:v1, stats:v1 & played:v2 to chrome.storage.sync', async () => {
     const local = new MockChromeStorageArea();
     const sync = new MockChromeStorageArea();
     const adapter = new ChromeStorageAdapter({ local, sync });
 
+    const playedV2 = serializePlayedV2({
+      indices: { easy: [0, 1, 2], medium: [42], hard: [], clue17: [999] },
+      cycles: { easy: 0, medium: 1, hard: 0, clue17: 0 },
+    });
+
     await adapter.set('game:v1', { version: 1, elapsedSec: 12 });
     await adapter.set('played:v1', { easy: [0, 1], medium: [], hard: [], clue17: [] });
+    await adapter.set('played:v2', playedV2);
     await adapter.set('settings:v1', { theme: 'dark', inputMode: 'digit-first', errorMode: 'conflict' });
     await adapter.set('stats:v1', { daily: { completedDates: ['2026-12-12'], currentStreak: 1 } });
 
@@ -94,12 +125,15 @@ describe('ChromeStorageAdapter', () => {
     expect(sync.data.has('game:v1')).toBe(false);
     expect(sync.data.has('played:v1')).toBe(false);
 
+    expect(sync.data.has('played:v2')).toBe(true);
     expect(sync.data.has('settings:v1')).toBe(true);
     expect(sync.data.has('stats:v1')).toBe(true);
+    expect(local.data.has('played:v2')).toBe(false);
     expect(local.data.has('settings:v1')).toBe(false);
     expect(local.data.has('stats:v1')).toBe(false);
 
     expect(await adapter.get('game:v1')).toEqual({ version: 1, elapsedSec: 12 });
+    expect(await adapter.get('played:v2')).toEqual(playedV2);
     expect(await adapter.get('settings:v1')).toEqual({
       theme: 'dark',
       inputMode: 'digit-first',
@@ -210,5 +244,67 @@ describe('ChromeStorageAdapter', () => {
     await bundle.stateStorage.set('game:v1', { elapsedSec: 7 });
     expect(sync.data.get('settings:v1')).toEqual({ theme: 'eyecare' });
     expect(local.data.get('game:v1')).toEqual({ elapsedSec: 7 });
+  });
+
+  it('degrades oversized or failing played:v2 writes to local and recovers when sync succeeds', async () => {
+    const local = new MockChromeStorageArea();
+    const sync = new MockChromeStorageArea();
+    const adapter = new ChromeStorageAdapter({ local, sync });
+
+    const oversized = { version: 2, padding: 'x'.repeat(SYNC_ITEM_MAX_BYTES + 100) };
+    await adapter.set('played:v2', oversized);
+    expect(local.data.has('played:v2')).toBe(true);
+    expect(sync.data.has('played:v2')).toBe(false);
+    expect(await adapter.get('played:v2')).toEqual(oversized);
+
+    const compact = {
+      version: 2,
+      tiers: { easy: encodeIndicesToBase64([0, 5]), medium: '', hard: '', clue17: '' },
+      cycles: { easy: 0, medium: 0, hard: 0, clue17: 0 },
+    };
+    await adapter.set('played:v2', compact);
+    expect(sync.data.get('played:v2')).toEqual(compact);
+    expect(local.data.has('played:v2')).toBe(false);
+  });
+
+  it('subscribes to chrome.storage.onChanged for sync keys only and unsubscribes cleanly', () => {
+    const local = new MockChromeStorageArea();
+    const sync = new MockChromeStorageArea();
+    const onChanged = new MockChromeChangedEvent();
+    const adapter = new ChromeStorageAdapter({ local, sync, onChanged });
+
+    const received: Array<{ key: string; newValue: unknown }> = [];
+    const unsubscribe = adapter.subscribe((key, newValue) => {
+      received.push({ key, newValue });
+    });
+
+    expect(onChanged.listeners.size).toBe(1);
+
+    // Local changes and non-sync keys must be ignored
+    onChanged.emit({ 'played:v2': { newValue: { version: 2 } } }, 'local');
+    onChanged.emit({ 'game:v1': { newValue: { version: 1 } } }, 'sync');
+    // Removals (undefined newValue) must be ignored
+    onChanged.emit({ 'played:v2': { oldValue: { version: 2 } } }, 'sync');
+    expect(received).toEqual([]);
+
+    // Sync update for played:v2 is delivered
+    const incoming = serializePlayedV2({
+      indices: { easy: [3, 4], medium: [], hard: [], clue17: [] },
+      cycles: { easy: 0, medium: 0, hard: 0, clue17: 0 },
+    });
+    onChanged.emit({ 'played:v2': { newValue: incoming } }, 'sync');
+    expect(received).toEqual([{ key: 'played:v2', newValue: incoming }]);
+
+    unsubscribe();
+    expect(onChanged.listeners.size).toBe(0);
+
+    // No further events after unsubscribe
+    onChanged.emit({ 'played:v2': { newValue: incoming } }, 'sync');
+    expect(received.length).toBe(1);
+
+    // Safe no-op when onChanged is absent
+    const withoutEvents = new ChromeStorageAdapter({ local, sync });
+    const noopUnsub = withoutEvents.subscribe(() => {});
+    expect(() => noopUnsub()).not.toThrow();
   });
 });

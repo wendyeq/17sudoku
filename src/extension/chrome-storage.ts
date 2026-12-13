@@ -2,6 +2,7 @@ import {
   MemoryStorageAdapter,
   type StorageAdapter,
   type StorageBundle,
+  type StorageChangeListener,
 } from '../web/storage/adapter.ts';
 
 /**
@@ -11,10 +12,10 @@ import {
 export const SYNC_ITEM_MAX_BYTES = 7500;
 
 /**
- * Keys persisted to chrome.storage.sync for lightweight cross-device preferences & stats.
- * Large or high-frequency keys (game:v1, played:v1) stay on chrome.storage.local.
+ * Keys persisted to chrome.storage.sync for lightweight cross-device preferences, stats & played progress.
+ * Large or high-frequency keys (game:v1, legacy played:v1) stay on chrome.storage.local.
  */
-export const SYNC_KEYS: ReadonlySet<string> = new Set(['settings:v1', 'stats:v1']);
+export const SYNC_KEYS: ReadonlySet<string> = new Set(['settings:v1', 'stats:v1', 'played:v2']);
 
 export interface ChromeStorageAreaLike {
   get(keys?: string | string[] | Record<string, unknown> | null): Promise<Record<string, unknown>>;
@@ -22,9 +23,25 @@ export interface ChromeStorageAreaLike {
   remove(keys: string | string[]): Promise<void>;
 }
 
+export interface ChromeStorageChangeLike {
+  readonly oldValue?: unknown;
+  readonly newValue?: unknown;
+}
+
+export type ChromeStorageChangedCallback = (
+  changes: Record<string, ChromeStorageChangeLike>,
+  areaName: string,
+) => void;
+
+export interface ChromeStorageChangedEventLike {
+  addListener(callback: ChromeStorageChangedCallback): void;
+  removeListener(callback: ChromeStorageChangedCallback): void;
+}
+
 export interface ChromeStorageApiLike {
   readonly local?: ChromeStorageAreaLike;
   readonly sync?: ChromeStorageAreaLike;
+  readonly onChanged?: ChromeStorageChangedEventLike;
 }
 
 const textEncoder = new TextEncoder();
@@ -44,8 +61,8 @@ function getGlobalChromeStorage(): ChromeStorageApiLike | null {
 
 /**
  * Chrome MV3 StorageAdapter:
- * - `game:v1` / `played:v1` (and any non-sync key) -> `chrome.storage.local`
- * - `settings:v1` / `stats:v1` -> `chrome.storage.sync` when UTF-8 size <= 7500 B;
+ * - `game:v1` / legacy `played:v1` (and any non-sync key) -> `chrome.storage.local`
+ * - `settings:v1` / `stats:v1` / `played:v2` -> `chrome.storage.sync` when UTF-8 size <= 7500 B;
  *   automatically degrades to `chrome.storage.local` if oversized or if sync throws.
  * - Falls back to in-memory storage if Chrome storage APIs fail unexpectedly.
  */
@@ -201,6 +218,38 @@ export class ChromeStorageAdapter implements StorageAdapter {
       }
     }
     await this.fallback.remove(key);
+  }
+
+  subscribe(listener: StorageChangeListener): () => void {
+    const api = this.getApi();
+    const onChanged = api?.onChanged;
+    if (!onChanged) {
+      return () => {};
+    }
+
+    const handler: ChromeStorageChangedCallback = (changes, areaName) => {
+      if (areaName !== 'sync') return;
+      for (const [key, change] of Object.entries(changes)) {
+        if (!this.isSyncKey(key)) continue;
+        if (change && 'newValue' in change && change.newValue !== undefined) {
+          listener(key, change.newValue);
+        }
+      }
+    };
+
+    try {
+      onChanged.addListener(handler);
+    } catch {
+      return () => {};
+    }
+
+    return () => {
+      try {
+        onChanged.removeListener(handler);
+      } catch {
+        // Ignore teardown errors when extension context is unloading
+      }
+    };
   }
 }
 

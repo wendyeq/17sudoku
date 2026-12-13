@@ -11,7 +11,6 @@ import {
   DEFAULT_SETTINGS,
   applyActiveHint,
   applySolutionFallbackHint,
-  createEmptyPlayedMap,
   createEmptyPlayerStats,
   createGameState,
   dismissHint,
@@ -36,20 +35,27 @@ import {
   type GameSettings,
   type GameState,
   type InputMode,
-  type PlayedIndexMap,
   type PlayerStats,
   type ThemeMode,
 } from './state/game-store.ts';
 import {
+  KEY_PLAYED_V2,
   loadGameState,
-  loadPlayedMap,
+  loadPlayedProgress,
   loadSettings,
   loadStats,
   saveGameState,
-  savePlayedMap,
+  savePlayedProgress,
   saveSettings,
   saveStats,
 } from './state/persistence.ts';
+import {
+  arePlayedProgressEqual,
+  createEmptyPlayedProgress,
+  decodePlayedProgress,
+  mergePlayedProgress,
+  type PlayedProgress,
+} from './state/played-bitset.ts';
 import { getWebStorage } from './storage/adapter.ts';
 import { Board } from './components/Board.tsx';
 import { Header } from './components/Header.tsx';
@@ -110,7 +116,7 @@ export function App({ compactHeader = false }: AppProps) {
   const [manifest, setManifest] = useState<PackManifest | null>(null);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<PlayerStats>(createEmptyPlayerStats);
-  const [playedMap, setPlayedMap] = useState<PlayedIndexMap>(createEmptyPlayedMap);
+  const [playedProgress, setPlayedProgress] = useState<PlayedProgress>(createEmptyPlayedProgress);
   const [game, setGame] = useState<GameState | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -125,8 +131,8 @@ export function App({ compactHeader = false }: AppProps) {
   const lastSavedGameRef = useRef<GameState | null>(null);
   const statsRef = useRef<PlayerStats>(stats);
   statsRef.current = stats;
-  const playedMapRef = useRef(playedMap);
-  playedMapRef.current = playedMap;
+  const playedProgressRef = useRef<PlayedProgress>(playedProgress);
+  playedProgressRef.current = playedProgress;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const manifestRef = useRef(manifest);
@@ -147,7 +153,7 @@ export function App({ compactHeader = false }: AppProps) {
       tier: DifficultyTier,
       overrideManifest?: PackManifest | null,
       overrideSettings?: GameSettings,
-      overridePlayed?: PlayedIndexMap,
+      overridePlayed?: PlayedProgress,
       excludeIndex?: number,
     ) => {
       setLoading(true);
@@ -157,18 +163,29 @@ export function App({ compactHeader = false }: AppProps) {
         if (!manifestRef.current) setManifest(mf);
 
         const pack = await loadTierPack(tier, mf);
-        const curPlayed = overridePlayed ?? playedMapRef.current;
-        const { index, nextPlayed } = pickNextUnplayedIndex(
+        const curPlayed = overridePlayed ?? playedProgressRef.current;
+        const { index, nextPlayed, wrapped } = pickNextUnplayedIndex(
           pack.entries.length,
-          curPlayed[tier],
+          curPlayed.indices[tier],
           excludeIndex,
         );
-        const updatedPlayed: PlayedIndexMap = {
-          ...curPlayed,
-          [tier]: nextPlayed,
+        const nextProgress: PlayedProgress = {
+          indices: {
+            ...curPlayed.indices,
+            [tier]: nextPlayed,
+          },
+          cycles: {
+            ...curPlayed.cycles,
+            [tier]: curPlayed.cycles[tier] + (wrapped ? 1 : 0),
+          },
         };
-        setPlayedMap(updatedPlayed);
-        await savePlayedMap(storage, updatedPlayed);
+        const optimisticProgress = mergePlayedProgress(playedProgressRef.current, nextProgress);
+        playedProgressRef.current = optimisticProgress;
+        setPlayedProgress(optimisticProgress);
+        const savedProgress = await savePlayedProgress(storage, optimisticProgress);
+        const reconciledProgress = mergePlayedProgress(playedProgressRef.current, savedProgress);
+        playedProgressRef.current = reconciledProgress;
+        setPlayedProgress(reconciledProgress);
 
         const entry = pack.entries[index]!;
         const activeSettings = overrideSettings ?? settingsRef.current;
@@ -237,18 +254,19 @@ export function App({ compactHeader = false }: AppProps) {
         const [loadedSettings, loadedStats, loadedPlayed, savedGame] = await Promise.all([
           loadSettings(storage),
           loadStats(storage, getLocalDateKey()),
-          loadPlayedMap(storage),
+          loadPlayedProgress(storage),
           loadGameState(storage),
         ]);
         if (cancelled) return;
 
+        const mergedPlayed = mergePlayedProgress(playedProgressRef.current, loadedPlayed);
         setSettings(loadedSettings);
         applyThemeToDocument(loadedSettings.theme);
         setStats(loadedStats);
-        setPlayedMap(loadedPlayed);
+        setPlayedProgress(mergedPlayed);
         settingsRef.current = loadedSettings;
         statsRef.current = loadedStats;
-        playedMapRef.current = loadedPlayed;
+        playedProgressRef.current = mergedPlayed;
 
         let mf: PackManifest | null = null;
         try {
@@ -271,7 +289,7 @@ export function App({ compactHeader = false }: AppProps) {
             setLoading(false);
           }
         } else {
-          await startTierGame('easy', mf, loadedSettings, loadedPlayed);
+          await startTierGame('easy', mf, loadedSettings, mergedPlayed);
         }
       } catch (err) {
         if (!cancelled) {
@@ -289,6 +307,20 @@ export function App({ compactHeader = false }: AppProps) {
       cancelled = true;
     };
   }, [storage, startTierGame]);
+
+  // Listen for external chrome.storage.sync updates without interrupting the active board
+  useEffect(() => {
+    if (!storage.subscribe) return;
+    return storage.subscribe((key, newValue) => {
+      if (key !== KEY_PLAYED_V2) return;
+      const incoming = decodePlayedProgress(newValue);
+      if (!incoming) return;
+      const merged = mergePlayedProgress(playedProgressRef.current, incoming);
+      if (arePlayedProgressEqual(playedProgressRef.current, merged)) return;
+      playedProgressRef.current = merged;
+      setPlayedProgress(merged);
+    });
+  }, [storage]);
 
   // Apply theme changes and persist settings
   useEffect(() => {

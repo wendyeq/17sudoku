@@ -826,13 +826,17 @@ export function pickNextUnplayedIndex(
   totalCount: number,
   played: readonly number[],
   excludeIndex?: number,
-): { readonly index: number; readonly nextPlayed: readonly number[] } {
+): { readonly index: number; readonly nextPlayed: readonly number[]; readonly wrapped: boolean } {
   if (totalCount <= 0) {
     throw new Error('totalCount must be > 0');
   }
-  const playedSet = new Set(played.filter((idx) => idx >= 0 && idx < totalCount));
+  const playedSet = new Set(
+    played.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < totalCount),
+  );
+  let wrapped = false;
   if (playedSet.size >= totalCount) {
     playedSet.clear();
+    wrapped = true;
   }
 
   let chosen = -1;
@@ -847,7 +851,7 @@ export function pickNextUnplayedIndex(
   }
 
   const nextPlayed = Array.from(new Set([...playedSet, chosen]));
-  return { index: chosen, nextPlayed };
+  return { index: chosen, nextPlayed, wrapped };
 }
 
 function toNonNegInt(value: unknown): number {
