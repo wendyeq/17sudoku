@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — 17 Sudoku · 纯逻辑数独
 
-> Last Updated: 2026-12-12
+> Last Updated: 2026-12-13
 
 ## Store Listing
 
@@ -44,7 +44,7 @@ Chinese (Simplified) — with English listing below
 4. 遇到瓶颈时点击「一步提示」查看下一步逻辑推导，或点击「落格提示」直达下一个可确定的数字。
 
 隐私与离线承诺
-本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的棋局进度仅保存在本地，主题偏好与通关统计可随浏览器账号在你的设备间同步。
+本扩展完全离线运行，不读取你正在浏览的任何网页内容，不追踪浏览记录，不含广告与任何第三方统计脚本。你的当前棋局进度仅保存在本地，主题偏好、通关统计与已做题号记录（压缩位图）可随浏览器账号在你的设备间同步。
 
 ---
 
@@ -73,7 +73,7 @@ How to Use
 4. Stuck on a tough grid? Click Step Hint to walk through the next logical deduction, or Placement Hint to jump straight to the next certain digit.
 
 Privacy & Offline First
-Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences and completion stats can sync across your own signed-in Chrome browsers.
+Works 100% offline with zero ads, zero trackers, and zero access to the websites you visit. Your active board stays on your device, while lightweight preferences, completion stats, and a compact played-puzzle bitset can sync across your own signed-in Chrome browsers.
 
 ---
 
@@ -103,7 +103,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 | Permission | Type | 中文白话说明 | Plain-English Justification (for CWS Dashboard) |
 |------------|------|--------------|--------------------------------------------------|
 | `sidePanel` | `permissions` | 用于在浏览器右侧边栏中打开并展示数独棋盘界面，让用户点击工具栏图标即可随时开始或收起游戏，而不影响当前浏览的网页。 | Displays the Sudoku game board inside Chrome's built-in side panel when the user clicks the extension toolbar icon, allowing side-by-side play without altering or leaving the current webpage. |
-| `storage` | `permissions` | 用于保存用户当前的数独残局进度、已玩题目记录、主题/输入模式偏好以及每日挑战与通关统计，确保关闭侧边栏或重启浏览器后进度不丢失，并在用户登录的设备间同步轻量偏好与统计。 | Saves the user's in-progress puzzle state, played puzzle history, theme/input preferences, and completion/streak statistics so progress persists across browser sessions and lightweight settings/stats stay synced across the user's own devices. |
+| `storage` | `permissions` | 用于保存用户当前的数独残局进度、已玩题目记录、主题/输入模式偏好以及每日挑战与通关统计，确保关闭侧边栏或重启浏览器后进度不丢失，并在用户登录的设备间同步轻量偏好、通关统计与已做题号位图。 | Saves the user's in-progress puzzle state, played puzzle history, theme/input preferences, and completion/streak statistics so progress persists across browser sessions and lightweight settings, stats, and a compact played-puzzle bitset stay synced across the user's own devices. |
 
 - **`host_permissions`**: 无（None）— 不访问、不读取、不修改任何网站内容。
 - **`content_scripts`**: 无（None）— 不向任何网页注入脚本或样式。
@@ -119,7 +119,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 
 - 本扩展**不收集、不上传、不向开发者或任何第三方传输**任何个人身份信息、网页内容、浏览历史、点击行为或使用遥测数据。
 - 扩展内无任何外部网络请求、无分析 SDK、无广告脚本。
-- **关于浏览器同步的透明说明**：当用户在 Chrome 中登录账号并开启同步功能时，本扩展会将轻量的外观偏好（主题、输入模式、纠错模式）和数独通关统计（通关局数、最佳用时、每日打卡日期）交由 Chrome 内置的浏览器同步机制在用户自己的设备间同步；正在进行的棋局快照与已玩题目索引仅保存在本机本地存储中。上述数据仅存在于用户本机与用户自己的 Chrome 同步空间，开发者无法访问、查看或收集。
+- **关于浏览器同步的透明说明**：当用户在 Chrome 中登录账号并开启同步功能时，本扩展会将轻量的外观偏好（主题、输入模式、纠错模式）、数独通关统计（通关局数、最佳用时、每日打卡日期）以及压缩后的已做题号位图（不含具体作答内容，满载约 760 字节）交由 Chrome 内置的浏览器同步机制在用户自己的设备间同步；正在进行的棋局快照仅保存在本机本地存储中。上述数据仅存在于用户本机与用户自己的 Chrome 同步空间，开发者无法访问、查看或收集。
 
 | Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
 |-----------|-----------|------------------------|---------|---------------------------|
@@ -150,7 +150,7 @@ Works 100% offline with zero ads, zero trackers, and zero access to the websites
 > 17 Sudoku is an offline Sudoku puzzle browser extension. We respect your privacy and designed the extension so that it operates entirely without collecting personal data.
 >
 > - **No Data Collection**: We do not collect, store on external servers, sell, or share any personal information, browsing history, webpage content, analytics, or telemetry.
-> - **Local & Browser-Synced Storage Only**: Your active puzzle progress and played puzzle list are stored locally in your browser. Your display/input preferences and game statistics (completed counts, best times, daily challenge dates) are stored using your browser's built-in storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
+> - **Local & Browser-Synced Storage Only**: Your active puzzle board snapshot is stored locally in your browser. Your display/input preferences, game statistics (completed counts, best times, daily challenge dates), and a compact played-puzzle bitset are stored using your browser's built-in sync storage so they can sync across your own signed-in devices. If sync storage reaches its size limit or is unavailable, data automatically stays in local browser storage.
 > - **No Network Requests**: All 4,000 puzzles and the logical hint engine are bundled offline inside the extension. The extension never contacts external servers.
 > - **Data Deletion**: You can reset your statistics inside the extension at any time, or remove all stored data completely by uninstalling the extension.
 > - **Contact**: For questions about this privacy policy, please contact `<your-support-email@example.com>`.

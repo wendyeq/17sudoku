@@ -391,11 +391,22 @@ describe('game-store', () => {
 
     // Played index deduplication & wrap-around
     const p1 = pickNextUnplayedIndex(3, []);
+    expect(p1.wrapped).toBe(false);
     const p2 = pickNextUnplayedIndex(3, p1.nextPlayed);
+    expect(p2.wrapped).toBe(false);
     const p3 = pickNextUnplayedIndex(3, p2.nextPlayed);
+    expect(p3.wrapped).toBe(false);
     expect(new Set([p1.index, p2.index, p3.index]).size).toBe(3);
     const p4 = pickNextUnplayedIndex(3, p3.nextPlayed, p3.index);
+    expect(p4.wrapped).toBe(true);
     expect(p4.index).not.toBe(p3.index);
+    expect(p4.nextPlayed).toEqual([p4.index]);
+
+    // Single-puzzle pack also reports wrapped=true once exhausted
+    const single1 = pickNextUnplayedIndex(1, []);
+    expect(single1).toEqual({ index: 0, nextPlayed: [0], wrapped: false });
+    const single2 = pickNextUnplayedIndex(1, single1.nextPlayed, 0);
+    expect(single2).toEqual({ index: 0, nextPlayed: [0], wrapped: true });
   });
 
   it('recomputes daily currentStreak in real time and resets to 0 after missed days', async () => {

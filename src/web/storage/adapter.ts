@@ -2,10 +2,13 @@
  * Async storage abstraction designed for zero-refactor reuse in Chrome MV3
  * (where localStorage/IndexedDB can be swapped for chrome.storage.local).
  */
+export type StorageChangeListener = (key: string, newValue: unknown) => void;
+
 export interface StorageAdapter {
   get<T>(key: string): Promise<T | null>;
   set<T>(key: string, value: T): Promise<void>;
   remove(key: string): Promise<void>;
+  subscribe?(listener: StorageChangeListener): () => void;
 }
 
 export class MemoryStorageAdapter implements StorageAdapter {
