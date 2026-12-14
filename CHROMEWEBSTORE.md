@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — 17 Sudoku · 纯逻辑数独
 
-> Last Updated: 2026-12-13
+> Last Updated: 2026-12-14
 
 ## Store Listing
 
@@ -187,8 +187,22 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| `1.0.1` | 2026-12-13 | 3-tier victory celebrations (board wave ripple, theme-aware confetti & gold 17-clue foil, honor overlay with streak flip & multi-achievement chips, dismissible board review panel); mid-game unit/digit completion pulses; pause-screen 17-clue lore & L3–L10 bookmarks; Daily Challenge issue numbering, interactive check-in calendar with 17-day / full-month stamps & 3 brand milestone cards; independent 17-clue solved bitset (`solved:v1`) with "17 提示殿堂" progress bar; wrong-entry hint pre-check, daily win deduplication, `M`/`P`/`Enter` shortcuts, and Settings version footer. | Ready |
+| `1.1.0` | 2026-12-14 | **Bivalue Forcing-Chain & Contradiction Dojo (`反证道场`)**: added a bivalue forcing-chain contradiction engine (`src/core/forcing-chain.ts`) with step-by-step chain-first main-board hints (retracting hypothetical digits cleanly on conclusion frames) and a dedicated 3-tier **Contradiction Dojo** training mode (`入门短链` 2–3 steps, `进阶短链` 4–5 steps, `极限 17` bivalue-only endgames) with first-try & streak stats; upgraded the auto-fill button to toggle between **一键候选** and **清空候选** in one tap (with full Undo/Redo); improved clipboard copy/paste backup reliability inside dialogs/iOS and PWA standalone shell startup. | Submitted |
+| `1.0.1` | 2026-12-13 | 3-tier victory celebrations (board wave ripple, theme-aware confetti & gold 17-clue foil, honor overlay with streak flip & multi-achievement chips, dismissible board review panel); mid-game unit/digit completion pulses; pause-screen 17-clue lore & L3–L10 bookmarks; Daily Challenge issue numbering, interactive check-in calendar with 17-day / full-month stamps & 3 brand milestone cards; independent 17-clue solved bitset (`solved:v1`) with "17 提示殿堂" progress bar; wrong-entry hint pre-check, daily win deduplication, `M`/`P`/`Enter` shortcuts, and Settings version footer. | Released |
 | `1.0.0` | 2026-12-13 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Auto/Eye-Care/Dark/Light themes, Chrome Sync for preferences/stats/played bitset, and lossless JSON progress backup. | Released |
+
+### Release Notes (`v1.1.0` 中文 / English)
+
+- **中文**：
+  1. 新增「双值格因果链反证引擎」与主棋盘链式反证提示，卡关时可逐步推演假设分支与矛盾消元；
+  2. 新增独立「反证道场」残局训练模式（入门短链 2–3 步 / 进阶短链 4–5 步 / 极限 17 提示卡点），支持连胜与首解率统计；
+  3. 「一键候选」按钮升级为双态切换，盘面已有候选数时可一键「清空候选」（支持完整撤销/重做）；
+  4. 优化弹窗内剪贴板复制导出与文本导入体验，并完善 Web PWA 独立启动壳支持。
+- **English**:
+  1. Added a bivalue forcing-chain contradiction engine and chain-first step hints on the main board.
+  2. Added the standalone **Contradiction Dojo** endgame training mode across 3 tiers (Short 2–3 steps, Medium 4–5 steps, and 17-Clue endgames) with streak and first-try stats.
+  3. Upgraded the candidate helper button to toggle between **Fill Candidates** and **Clear All Candidates** in one tap (with full Undo/Redo).
+  4. Improved in-dialog clipboard backup copy/paste reliability and PWA standalone shell startup.
 
 ---
 
@@ -212,7 +226,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 - [x] Generate & visually verify Small Promo Tile (`440×280`) & Marquee Promo Tile (`1400×560`) + CWS safe-padded `store-icon-128.png`
 - [x] Prepare static bilingual Privacy Policy page (`public/privacy.html` → `https://wendyeq.github.io/17sudoku/privacy.html`)
 - [x] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
-- [ ] Upload `17sudoku-ext-v1.0.1.zip` and all 8 visual assets from `store-assets/` to Chrome Web Store Dashboard
+- [ ] Upload `17sudoku-ext-v1.1.0.zip` (or update via API v2) and optionally refresh screenshots in `store-assets/` on Chrome Web Store Dashboard
 - [ ] Fill Publisher Name, monitored Contact Email, Homepage URL (`https://wendyeq.github.io/17sudoku/`), Support URL, and Privacy Policy URL (`https://wendyeq.github.io/17sudoku/privacy.html`)
 - [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab
 - [ ] Manually test the unpacked `dist-ext/` build in Chrome (`chrome://extensions` → Load unpacked) across Light/Dark/Eye-Care themes, daily challenge, hints, reload persistence, and zero console errors
