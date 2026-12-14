@@ -89,7 +89,8 @@
   --chain-badge-text: light-dark(#ffffff, #0a1220);
 
   --error-bg: light-dark(#f6d5d2, #45181e);
-  --error-text: light-dark(#a82520, #fca5a5);
+  --error-badge-bg: light-dark(rgba(198, 54, 47, 0.14), rgba(248, 113, 113, 0.2));
+  --error-text: light-dark(#961f1b, #fca5a5);
   --error-ring: light-dark(#c6362f, #f87171);
 
   --success-bg: light-dark(#d7ecdc, #153827);
@@ -204,7 +205,8 @@
   --chain-badge-text: #ffffff;
 
   --error-bg: #fee2e2;
-  --error-text: #c81e1e;
+  --error-badge-bg: rgba(220, 38, 38, 0.14);
+  --error-text: #991b1b;
   --error-ring: #dc2626;
 
   --success-bg: #dcfce7;

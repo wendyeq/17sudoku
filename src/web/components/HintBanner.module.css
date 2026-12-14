@@ -47,7 +47,7 @@
 }
 
 .badgeAlert {
-  background: rgba(220, 38, 38, 0.16);
+  background: var(--error-badge-bg);
   color: var(--error-text);
 }
 
@@ -168,6 +168,10 @@
 }
 
 .chainPill:hover {
+  filter: brightness(0.95);
+}
+
+.chainPill:not(.chainPillAssume):not(.chainPillStep):not(.chainPillContra):not(.chainPillConclusion):hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
 }

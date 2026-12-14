@@ -77,7 +77,7 @@
   font-weight: 700;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: rgba(220, 38, 38, 0.16);
+  background: var(--error-badge-bg);
   color: var(--error-text);
 }
 
@@ -167,16 +167,27 @@
   color: var(--text-primary);
 }
 
-.pillToggleActive {
+.pillToggleActive,
+.pillToggleActive:hover:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-inverse);
 }
 
-.pillToggleScratch {
+.pillToggleActive:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.pillToggleScratch,
+.pillToggleScratch:hover:not(:disabled) {
   background: var(--chain-assume-bg);
   border-color: var(--chain-assume-ring);
   color: var(--chain-assume-text);
+}
+
+.pillToggleScratch:hover:not(:disabled) {
+  filter: brightness(0.95);
 }
 
 .digitsRow {
@@ -219,10 +230,21 @@
   filter: brightness(0.95);
 }
 
-.digitLocked {
+.digitBtnScratch .digitLeft {
+  color: var(--chain-assume-text);
+  opacity: 0.78;
+}
+
+.digitLocked,
+.digitLocked:hover:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-inverse);
+}
+
+.digitLocked:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .digitNum {

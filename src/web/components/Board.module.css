@@ -233,7 +233,9 @@
 
 .error .userDigit,
 .error .givenDigit,
-.error .scratchDigit {
+.error .scratchDigit,
+.error .chainAssumeDigit,
+.error .chainStepDigit {
   color: var(--error-text);
 }
 
