@@ -251,7 +251,7 @@ export function Header({
           </span>
           {isDrill && drill ? (
             <span className={styles.modeTag}>
-              {drill.scratchMode ? '蓝色草稿中' : `剩 ${drill.endgame.emptyCount} 格`}
+              {drill.scratchMode ? '蓝色草稿中' : '破 1 格过关'}
             </span>
           ) : !isDrill && game ? (
             <span className={styles.modeTag}>

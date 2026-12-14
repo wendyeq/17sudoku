@@ -1,6 +1,7 @@
 import {
   DIGIT_BIT,
   GRID_SIZE,
+  LOWEST_DIGIT_512,
   PEERS,
   POPCOUNT_512,
   cellLabel,
@@ -174,7 +175,7 @@ export function createDrillState(
     endgame,
     grid: new Uint8Array(endgame.grid),
     notes: buildInitialDrillNotes(endgame, level),
-    selectedCell: endgame.bivalueCells[0] ?? null,
+    selectedCell: null,
     activeDigit: null,
     inputMode,
     notesMode: false,
@@ -231,6 +232,30 @@ export function pickNextDrillEndgame(
   }
 
   return null;
+}
+
+export function formatDrillGuideText(state: DrillState): string {
+  if (state.scratchMode) {
+    return `蓝色草稿推演中（已试 ${state.scratchOrder.length} 步，不计失误 · Esc 清空）`;
+  }
+
+  const cell = state.selectedCell;
+  if (cell !== null && state.endgame.grid[cell] === 0) {
+    const mask = state.endgame.candidates[cell]!;
+    const count = POPCOUNT_512[mask]!;
+    if (count === 2) {
+      const b1 = mask & -mask;
+      const b2 = mask ^ b1;
+      const d1 = LOWEST_DIGIT_512[b1]!;
+      const d2 = LOWEST_DIGIT_512[b2]!;
+      return `已选 ${cellLabel(cell)}（候选 ${d1}/${d2}）：假设填 ${d1} 或 ${d2} 推出矛盾，填入另一数`;
+    }
+    if (count > 2) {
+      return `已选 ${cellLabel(cell)}（${count} 个候选，非双值格）：请点选仅 2 个候选的双值格反证`;
+    }
+  }
+
+  return `目标：反证破解任意 1 个双值格即过关（本题最短 ${state.endgame.chain.depth} 步，共 ${state.endgame.bivalueCells.length} 个双值格）`;
 }
 
 export function setDrillSelectedCell(state: DrillState, cell: number | null): DrillState {

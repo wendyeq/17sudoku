@@ -1,6 +1,6 @@
 import { DIGITS, cellLabel } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
-import type { DrillState } from '../state/drill-store.ts';
+import { formatDrillGuideText, type DrillState } from '../state/drill-store.ts';
 import { hasAnyNotes, type InputMode } from '../state/game-store.ts';
 import { ChainStepper } from './HintBanner.tsx';
 import styles from './DrillControls.module.css';
@@ -171,11 +171,7 @@ export function DrillControls({
       {!isSolved ? (
         <>
           <div className={styles.guideBar}>
-            <p className={styles.guideText}>
-              {drill.scratchMode
-                ? `蓝色草稿推演中（已试 ${drill.scratchOrder.length} 步，不计失误 · Esc 清空）`
-                : '找双值格心算 3–5 步证伪，填对任意关键格即过关'}
-            </p>
+            <p className={styles.guideText}>{formatDrillGuideText(drill)}</p>
           </div>
 
           <div className={styles.scratchToggleRow} role="toolbar" aria-label="道场辅助开关">

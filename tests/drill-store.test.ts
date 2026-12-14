@@ -15,11 +15,13 @@ import {
   clearDrillScratch,
   createDrillState,
   createEmptyDrillStats,
+  formatDrillGuideText,
   getDrillConflictCells,
   pickNextDrillEndgame,
   recordDrillSolve,
   requestDrillHint,
   setDrillChainStep,
+  setDrillSelectedCell,
   stepDrillChain,
   submitDrillDigit,
   toggleDrillScratchMode,
@@ -68,13 +70,30 @@ describe('drill store & chain-first hints', () => {
     const shortPick = pickNextDrillEndgame(hardEntries, 'short', 0);
     expect(shortPick).not.toBeNull();
     const shortDrill = createDrillState(shortPick!.endgame, 'short', shortPick!.puzzleIndex);
+    expect(shortDrill.selectedCell).toBeNull();
     expect(shortDrill.highlightBivalue).toBe(true);
     expect(shortDrill.scratchMode).toBe(false);
     expect(shortDrill.notes).toEqual(shortPick!.endgame.candidates);
+    expect(formatDrillGuideText(shortDrill)).toContain(
+      `本题最短 ${shortPick!.endgame.chain.depth} 步`,
+    );
+
+    const bCell = shortPick!.endgame.bivalueCells[0]!;
+    const selectedBivalue = setDrillSelectedCell(shortDrill, bCell);
+    expect(formatDrillGuideText(selectedBivalue)).toContain('假设填');
+
+    const multiCell = Array.from({ length: 81 }, (_, i) => i).find(
+      (i) => shortPick!.endgame.grid[i] === 0 && POPCOUNT_512[shortPick!.endgame.candidates[i]!]! > 2,
+    );
+    if (multiCell !== undefined) {
+      const selectedMulti = setDrillSelectedCell(shortDrill, multiCell);
+      expect(formatDrillGuideText(selectedMulti)).toContain('非双值格');
+    }
 
     const c17Pick = pickNextDrillEndgame(clue17Entries, 'clue17', 0);
     expect(c17Pick).not.toBeNull();
     const c17Drill = createDrillState(c17Pick!.endgame, 'clue17', c17Pick!.puzzleIndex);
+    expect(c17Drill.selectedCell).toBeNull();
     expect(c17Drill.highlightBivalue).toBe(false);
     // In clue17 mode, only bivalue cells are pre-noted
     for (let i = 0; i < 81; i++) {
