@@ -212,6 +212,13 @@
   color: var(--chain-assume-text);
 }
 
+.digitBtnScratch:hover:not(:disabled) {
+  border-color: var(--chain-assume-ring);
+  background: var(--chain-assume-bg);
+  color: var(--chain-assume-text);
+  filter: brightness(0.95);
+}
+
 .digitLocked {
   background: var(--accent);
   border-color: var(--accent);

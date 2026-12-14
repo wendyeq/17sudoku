@@ -109,43 +109,7 @@
 
 .scratchBadge {
   background: var(--scratch-badge-bg);
-  color: #ffffff;
-}
-
-.chainAssume {
-  background: var(--chain-assume-bg);
-  box-shadow: inset 0 0 0 2px var(--chain-assume-ring);
-  z-index: 4;
-}
-
-.chainAssumeDigit {
-  font-size: clamp(15px, 6.2cqi, 26px);
-  line-height: 1;
-  font-weight: 800;
-  color: var(--chain-assume-text);
-}
-
-.chainAssumeBadge {
-  background: var(--chain-assume-ring);
-  color: #ffffff;
-}
-
-.chainStep {
-  background: var(--chain-step-bg);
-  box-shadow: inset 0 0 0 2px var(--chain-step-ring);
-  z-index: 4;
-}
-
-.chainStepDigit {
-  font-size: clamp(15px, 6.2cqi, 26px);
-  line-height: 1;
-  font-weight: 800;
-  color: var(--chain-step-text);
-}
-
-.chainStepBadge {
-  background: var(--chain-step-ring);
-  color: #ffffff;
+  color: var(--chain-badge-text);
 }
 
 .unitPulse {
@@ -173,6 +137,42 @@
 .hintElimCell {
   background: var(--hint-elim-bg);
   z-index: 3;
+}
+
+.chainStep {
+  background: var(--chain-step-bg);
+  box-shadow: inset 0 0 0 2px var(--chain-step-ring);
+  z-index: 4;
+}
+
+.chainStepDigit {
+  font-size: clamp(15px, 6.2cqi, 26px);
+  line-height: 1;
+  font-weight: 800;
+  color: var(--chain-step-text);
+}
+
+.chainStepBadge {
+  background: var(--chain-step-ring);
+  color: var(--chain-badge-text);
+}
+
+.chainAssume {
+  background: var(--chain-assume-bg);
+  box-shadow: inset 0 0 0 2px var(--chain-assume-ring);
+  z-index: 4;
+}
+
+.chainAssumeDigit {
+  font-size: clamp(15px, 6.2cqi, 26px);
+  line-height: 1;
+  font-weight: 800;
+  color: var(--chain-assume-text);
+}
+
+.chainAssumeBadge {
+  background: var(--chain-assume-ring);
+  color: var(--chain-badge-text);
 }
 
 .hintPlace {
@@ -215,14 +215,31 @@
 }
 
 .selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .givenDigit,
-.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .userDigit {
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .userDigit,
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .scratchDigit {
   font-weight: 800;
   color: var(--cell-selected-text);
 }
 
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .scratchBadge {
+  background: var(--cell-selected-text);
+  color: var(--cell-selected-bg);
+}
+
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .bivalueDot {
+  background: var(--cell-selected-text);
+  opacity: 0.9;
+}
+
 .error .userDigit,
-.error .givenDigit {
+.error .givenDigit,
+.error .scratchDigit {
   color: var(--error-text);
+}
+
+.error .scratchBadge {
+  background: var(--error-ring);
+  color: var(--chain-badge-text);
 }
 
 .previewDigit {

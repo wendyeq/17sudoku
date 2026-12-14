@@ -86,6 +86,7 @@
   --scratch-bg: light-dark(#e0ecff, #172a4a);
   --scratch-text: light-dark(#1d4ed8, #93c5fd);
   --scratch-badge-bg: light-dark(#2563eb, #3b82f6);
+  --chain-badge-text: light-dark(#ffffff, #0a1220);
 
   --error-bg: light-dark(#f6d5d2, #45181e);
   --error-text: light-dark(#a82520, #fca5a5);
@@ -200,6 +201,7 @@
   --scratch-bg: #e0ecff;
   --scratch-text: #1d4ed8;
   --scratch-badge-bg: #2563eb;
+  --chain-badge-text: #ffffff;
 
   --error-bg: #fee2e2;
   --error-text: #c81e1e;
