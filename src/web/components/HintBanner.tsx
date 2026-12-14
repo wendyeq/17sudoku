@@ -1,18 +1,95 @@
+import { Fragment } from 'react';
 import { cellLabel } from '../../core/index.ts';
+import type { ContradictionChain } from '../../core/types.ts';
 import type { ActiveHint } from '../state/game-store.ts';
 import {
   TECHNIQUE_LABELS,
+  formatChainStepNarrativeZh,
   formatStepExplanationZh,
   formatStepTitle,
 } from '../state/techniques.ts';
 import styles from './HintBanner.module.css';
 import { CloseIcon } from './Icons.tsx';
 
+export interface ChainStepperProps {
+  readonly chain: ContradictionChain;
+  readonly stepIndex: number;
+  readonly onSelectStep: (stepIndex: number) => void;
+}
+
+export function ChainStepper({ chain, stepIndex, onSelectStep }: ChainStepperProps) {
+  const contraIdx = chain.steps.length;
+  const conclIdx = chain.steps.length + 1;
+
+  return (
+    <>
+      <div className={styles.chainPills} role="group" aria-label="反证因果链步骤">
+        {chain.steps.map((step, idx) => {
+          const isAssume = idx === 0;
+          const isActive = stepIndex === idx;
+          const isVisible = idx <= stepIndex;
+          const toneClass = isVisible
+            ? isAssume
+              ? styles.chainPillAssume
+              : styles.chainPillStep
+            : '';
+          return (
+            <Fragment key={`${step.cell}-${idx}`}>
+              {idx > 0 ? (
+                <span className={styles.chainArrow} aria-hidden="true">
+                  →
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className={`${styles.chainPill} ${toneClass} ${isActive ? styles.chainPillActive : ''}`}
+                onClick={() => onSelectStep(idx)}
+                aria-pressed={isActive}
+              >
+                {isAssume
+                  ? `设 ${cellLabel(step.cell)}=${step.digit}`
+                  : `${idx}. ${cellLabel(step.cell)}=${step.digit}`}
+              </button>
+            </Fragment>
+          );
+        })}
+
+        <span className={styles.chainArrow} aria-hidden="true">
+          →
+        </span>
+        <button
+          type="button"
+          className={`${styles.chainPill} ${stepIndex >= contraIdx ? styles.chainPillContra : ''} ${stepIndex === contraIdx ? styles.chainPillActive : ''}`}
+          onClick={() => onSelectStep(contraIdx)}
+          aria-pressed={stepIndex === contraIdx}
+        >
+          矛盾
+        </button>
+
+        <span className={styles.chainArrow} aria-hidden="true">
+          →
+        </span>
+        <button
+          type="button"
+          className={`${styles.chainPill} ${stepIndex >= conclIdx ? styles.chainPillConclusion : ''} ${stepIndex === conclIdx ? styles.chainPillActive : ''}`}
+          onClick={() => onSelectStep(conclIdx)}
+          aria-pressed={stepIndex === conclIdx}
+        >
+          结论 {cellLabel(chain.startCell)}={chain.provenDigit}
+        </button>
+      </div>
+      <p className={styles.zhText}>{formatChainStepNarrativeZh(chain, stepIndex)}</p>
+    </>
+  );
+}
+
 export interface HintBannerProps {
   readonly activeHint: ActiveHint;
   readonly onApply: () => void;
   readonly onJumpToPlacement: () => void;
   readonly onRevealFallback: () => void;
+  readonly onStepChain?: (delta: number) => void;
+  readonly onSelectChainStep?: (stepIndex: number) => void;
   readonly onDismiss: () => void;
 }
 
@@ -21,8 +98,58 @@ export function HintBanner({
   onApply,
   onJumpToPlacement,
   onRevealFallback,
+  onStepChain,
+  onSelectChainStep,
   onDismiss,
 }: HintBannerProps) {
+  if (activeHint.mode === 'chain') {
+    const { chain, stepIndex } = activeHint;
+    const maxIdx = chain.steps.length + 1;
+    return (
+      <section className={styles.banner} role="status" aria-live="polite">
+        <div className={styles.head}>
+          <span className={styles.badge}>双值格反证链 · {chain.depth} 步证伪</span>
+          <button type="button" className={styles.closeBtn} onClick={onDismiss} aria-label="关闭提示">
+            <CloseIcon size={14} />
+          </button>
+        </div>
+        <ChainStepper
+          chain={chain}
+          stepIndex={stepIndex}
+          onSelectStep={(idx) => onSelectChainStep?.(idx)}
+        />
+        <div className={styles.actions}>
+          <button type="button" className={styles.primaryBtn} onClick={onApply}>
+            应用落子 ({cellLabel(chain.startCell)} = {chain.provenDigit})
+          </button>
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            onClick={() => onSelectChainStep?.(0)}
+            disabled={stepIndex === 0}
+          >
+            从头步进
+          </button>
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            onClick={() => onStepChain?.(-1)}
+            disabled={stepIndex <= 0}
+          >
+            上一步
+          </button>
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            onClick={() => onStepChain?.(1)}
+            disabled={stepIndex >= maxIdx}
+          >
+            下一步
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (activeHint.mode === 'wrong-entries') {
     const cells = activeHint.wrongCells.map(cellLabel).join('、');
     return (

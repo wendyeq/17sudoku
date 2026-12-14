@@ -11,12 +11,14 @@ import styles from './Keypad.module.css';
 
 export interface KeypadProps {
   readonly game: GameState;
+  readonly highlightBivalue?: boolean;
   readonly onPressDigit: (digit: Digit) => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onErase: () => void;
   readonly onToggleNotes: () => void;
   readonly onToggleAllNotes: () => void;
+  readonly onToggleBivalue?: () => void;
   readonly onStepHint: () => void;
   readonly onPlacementHint: () => void;
   readonly onChangeInputMode: (mode: InputMode) => void;
@@ -24,12 +26,14 @@ export interface KeypadProps {
 
 export function Keypad({
   game,
+  highlightBivalue = false,
   onPressDigit,
   onUndo,
   onRedo,
   onErase,
   onToggleNotes,
   onToggleAllNotes,
+  onToggleBivalue,
   onStepHint,
   onPlacementHint,
   onChangeInputMode,
@@ -77,6 +81,19 @@ export function Keypad({
               : ''}
           </button>
         </div>
+
+        {onToggleBivalue ? (
+          <button
+            type="button"
+            className={`${styles.notesToggle} ${highlightBivalue ? styles.notesToggleActive : ''}`}
+            onClick={onToggleBivalue}
+            disabled={disabled}
+            aria-pressed={highlightBivalue}
+            title="高亮全盘双值格 (B)"
+          >
+            双值格
+          </button>
+        ) : null}
 
         <button
           type="button"

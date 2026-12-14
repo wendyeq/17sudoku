@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { PackManifest } from '../../core/types.ts';
-import type {
-  ErrorCheckMode,
-  GameSettings,
-  InputMode,
-  ResolvedTheme,
-  ThemeMode,
+import {
+  resolveHintStyle,
+  type ErrorCheckMode,
+  type GameSettings,
+  type HintStyle,
+  type InputMode,
+  type ResolvedTheme,
+  type ThemeMode,
 } from '../state/game-store.ts';
 import { copyTextToClipboard } from '../utils/clipboard.ts';
 import { ModalDialog } from './ModalDialog.tsx';
@@ -29,6 +31,7 @@ export interface SettingsDialogProps {
   readonly onChangeTheme: (theme: ThemeMode) => void;
   readonly onChangeErrorMode: (mode: ErrorCheckMode) => void;
   readonly onChangeInputMode: (mode: InputMode) => void;
+  readonly onChangeHintStyle: (style: HintStyle) => void;
   readonly onRestartGame: () => void;
   readonly onClearCache: () => void;
   readonly onExportProgress: () => void;
@@ -61,6 +64,7 @@ export function SettingsDialog({
   onChangeTheme,
   onChangeErrorMode,
   onChangeInputMode,
+  onChangeHintStyle,
   onRestartGame,
   onClearCache,
   onExportProgress,
@@ -232,6 +236,37 @@ export function SettingsDialog({
       </div>
 
       <div className={styles.group}>
+        <div className={styles.label}>提示风格</div>
+        <div className={styles.segmented2} role="group" aria-label="提示风格">
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              resolveHintStyle(settings) === 'chain' ? styles.segActive : ''
+            }`}
+            aria-pressed={resolveHintStyle(settings) === 'chain'}
+            onClick={() => onChangeHintStyle('chain')}
+          >
+            反证链优先
+          </button>
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              resolveHintStyle(settings) === 'classic' ? styles.segActive : ''
+            }`}
+            aria-pressed={resolveHintStyle(settings) === 'classic'}
+            onClick={() => onChangeHintStyle('classic')}
+          >
+            传统 L1–L10
+          </button>
+        </div>
+        <p className={styles.desc}>
+          {resolveHintStyle(settings) === 'chain'
+            ? '卡点时优先演示 ≤5 步双值格因果反证链，无需背 Wing/Fish；无短链时自动回退至 L1–L10。'
+            : '按 L1–L10 经典数独技巧顺序逐步提示（含区块、数对、Wing 与剑鱼）。'}
+        </p>
+      </div>
+
+      <div className={styles.group}>
         <div className={styles.label}>默认输入模式</div>
         <div className={styles.segmented2} role="group" aria-label="输入模式">
           <button
@@ -269,8 +304,8 @@ export function SettingsDialog({
             <span>填数或锁数 / 擦除</span>
           </li>
           <li>
-            <span>N / M / P</span>
-            <span>笔记 / 输入模式 / 暂停</span>
+            <span>N / M / B / P</span>
+            <span>笔记 / 输入模式 / 双值格高亮 / 暂停</span>
           </li>
           <li>
             <span>H / Shift+H / Enter</span>

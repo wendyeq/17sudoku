@@ -34,6 +34,10 @@ import {
   type PlayedProgress,
 } from './played-bitset.ts';
 import {
+  normalizeDrillStats,
+  type DrillStats,
+} from './drill-store.ts';
+import {
   createEmptySolvedProgress,
   decodeSolvedProgress,
   mergeSolvedProgress,
@@ -48,6 +52,7 @@ export const KEY_STATS = 'stats:v1';
 export const KEY_PLAYED = 'played:v1';
 export const KEY_PLAYED_V2 = 'played:v2';
 export const KEY_SOLVED_V1 = 'solved:v1';
+export const KEY_DRILL_STATS = 'drill-stats:v1';
 
 interface SerializedSnapshot {
   readonly grid: string;
@@ -400,4 +405,19 @@ export async function resetSolvedProgress(storage: StorageAdapter): Promise<Solv
   const empty = createEmptySolvedProgress();
   await storage.set(KEY_SOLVED_V1, serializeSolvedV1(empty));
   return empty;
+}
+
+export async function loadDrillStats(
+  storage: StorageAdapter,
+  todayDateKey: string = getLocalDateKey(),
+): Promise<DrillStats> {
+  const raw = await storage.get<unknown>(KEY_DRILL_STATS);
+  return normalizeDrillStats(raw, todayDateKey);
+}
+
+export async function saveDrillStats(
+  storage: StorageAdapter,
+  stats: DrillStats,
+): Promise<void> {
+  await storage.set(KEY_DRILL_STATS, stats);
 }

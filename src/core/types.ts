@@ -182,3 +182,61 @@ export interface PackManifest {
   readonly totalPuzzles: number;
   readonly tiers: Record<DifficultyTier, PackTierManifest>;
 }
+
+export type ChainLinkReason =
+  | 'assume'
+  | 'naked-single'
+  | 'hidden-box'
+  | 'hidden-row'
+  | 'hidden-col';
+
+export interface ChainInferenceStep {
+  readonly cell: number;
+  readonly digit: Digit;
+  readonly reason: ChainLinkReason;
+  readonly unitType?: UnitType;
+  readonly unitIndex?: number;
+  readonly causedBy: readonly number[];
+}
+
+export type ChainContradictionKind = 'empty-cell' | 'unit-missing-digit';
+
+export interface ChainContradiction {
+  readonly kind: ChainContradictionKind;
+  readonly cell?: number;
+  readonly unitType?: UnitType;
+  readonly unitIndex?: number;
+  readonly digit?: Digit;
+  readonly cells: readonly number[];
+}
+
+export interface ContradictionChain {
+  readonly startCell: number;
+  readonly startCandidates: readonly [Digit, Digit];
+  readonly assumedDigit: Digit;
+  readonly provenDigit: Digit;
+  readonly steps: readonly ChainInferenceStep[];
+  readonly depth: number;
+  readonly contradiction: ChainContradiction;
+  readonly explanation: string;
+}
+
+export interface ContradictionChainOptions {
+  readonly maxDepth?: number;
+  readonly minDepth?: number;
+  readonly initialCandidates?: Uint16Array;
+  readonly startCell?: number;
+}
+
+export type DrillLevel = 'short' | 'medium' | 'clue17';
+
+export interface DrillEndgame {
+  readonly sourcePuzzle: string;
+  readonly grid: Uint8Array;
+  readonly solution: Uint8Array;
+  readonly candidates: Uint16Array;
+  readonly bivalueCells: readonly number[];
+  readonly chain: ContradictionChain;
+  readonly emptyCount: number;
+  readonly directSingleCells: ReadonlySet<number>;
+}

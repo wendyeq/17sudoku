@@ -3,19 +3,29 @@ import {
   COL_OF,
   DIGIT_BIT,
   DIGITS,
+  POPCOUNT_512,
   ROW_OF,
   arePeers,
   cellLabel,
+  computePureLegalCandidates,
   maskToDigits,
 } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
-import { getErrorCells, type ActiveHint, type GameState } from '../state/game-store.ts';
+import { getErrorCells, type GameState } from '../state/game-store.ts';
+import { buildHintHighlights, type ChainOverlayInfo } from '../state/hint-highlights.ts';
 import type { PauseTip } from '../utils/pause-tips.ts';
 import styles from './Board.module.css';
 import { PauseIcon } from './Icons.tsx';
 
+export type { ChainOverlayInfo };
+
 export interface BoardProps {
   readonly game: GameState;
+  readonly highlightBivalue?: boolean;
+  readonly chainOverlay?: ChainOverlayInfo | null;
+  readonly scratchGrid?: Uint8Array | null;
+  readonly scratchOrder?: readonly number[];
+  readonly extraErrorCells?: ReadonlySet<number>;
   readonly celebrateWin?: boolean;
   readonly winOriginCell?: number | null;
   readonly pulseCells?: ReadonlyMap<number, number>;
@@ -26,71 +36,13 @@ export interface BoardProps {
   readonly onResume: () => void;
 }
 
-interface HintHighlightInfo {
-  readonly focusCells: ReadonlySet<number>;
-  readonly placementMap: ReadonlyMap<number, Digit>;
-  readonly elimMap: ReadonlyMap<number, ReadonlySet<Digit>>;
-  readonly alertCells: ReadonlySet<number>;
-}
-
-function buildHintHighlights(hint: ActiveHint | null): HintHighlightInfo {
-  const focusCells = new Set<number>();
-  const placementMap = new Map<number, Digit>();
-  const elimMap = new Map<number, Set<Digit>>();
-  const alertCells = new Set<number>();
-
-  if (!hint) {
-    return { focusCells, placementMap, elimMap, alertCells };
-  }
-
-  if (hint.mode === 'wrong-entries') {
-    for (const c of hint.wrongCells) alertCells.add(c);
-    return { focusCells, placementMap, elimMap, alertCells };
-  }
-
-  if (hint.mode === 'step') {
-    const res = hint.result;
-    if (res.status === 'step') {
-      for (const c of res.step.focusCells) focusCells.add(c);
-      for (const p of res.step.placements) placementMap.set(p.cell, p.digit);
-      for (const e of res.step.eliminations) {
-        const set = elimMap.get(e.cell) ?? new Set<Digit>();
-        for (const d of e.digits) set.add(d);
-        elimMap.set(e.cell, set);
-      }
-    } else if (res.status === 'conflict') {
-      for (const c of res.conflictCells) alertCells.add(c);
-    } else if (res.status === 'contradiction') {
-      for (const c of res.contradictionCells) alertCells.add(c);
-    } else if (res.status === 'stuck') {
-      for (const c of res.bottleneckCells) focusCells.add(c);
-    }
-  } else {
-    const res = hint.result;
-    if (res.status === 'placement') {
-      for (const c of res.placementStep.focusCells) focusCells.add(c);
-      placementMap.set(res.placement.cell, res.placement.digit);
-      for (const step of res.eliminationSteps) {
-        for (const e of step.eliminations) {
-          const set = elimMap.get(e.cell) ?? new Set<Digit>();
-          for (const d of e.digits) set.add(d);
-          elimMap.set(e.cell, set);
-        }
-      }
-    } else if (res.status === 'conflict') {
-      for (const c of res.conflictCells) alertCells.add(c);
-    } else if (res.status === 'contradiction') {
-      for (const c of res.contradictionCells) alertCells.add(c);
-    } else if (res.status === 'stuck') {
-      for (const c of res.bottleneckCells) focusCells.add(c);
-    }
-  }
-
-  return { focusCells, placementMap, elimMap, alertCells };
-}
-
 export function Board({
   game,
+  highlightBivalue = false,
+  chainOverlay = null,
+  scratchGrid = null,
+  scratchOrder,
+  extraErrorCells,
   celebrateWin = false,
   winOriginCell = null,
   pulseCells,
@@ -105,7 +57,21 @@ export function Board({
     () => getErrorCells(game),
     [game.grid, game.puzzle, game.solution, game.errorMode],
   );
-  const hintInfo = useMemo(() => buildHintHighlights(game.activeHint), [game.activeHint]);
+  const hintInfo = useMemo(
+    () => buildHintHighlights(game.activeHint, chainOverlay),
+    [game.activeHint, chainOverlay],
+  );
+  const legalCandidates = useMemo(
+    () => (highlightBivalue ? computePureLegalCandidates(game.grid) : null),
+    [highlightBivalue, game.grid],
+  );
+  const scratchStepMap = useMemo(() => {
+    const map = new Map<number, number>();
+    if (scratchOrder) {
+      scratchOrder.forEach((cell, idx) => map.set(cell, idx + 1));
+    }
+    return map;
+  }, [scratchOrder]);
 
   // Keep roving-tabIndex DOM focus aligned with arrow-key cell navigation when focus is inside the grid
   useEffect(() => {
@@ -156,22 +122,40 @@ export function Board({
               const isSameDigit =
                 highlightedDigit !== 0 && value === highlightedDigit && !isSelected;
 
-              const isError = errorCells.has(cell);
+              const isError = errorCells.has(cell) || (extraErrorCells?.has(cell) ?? false);
               const isAlert = hintInfo.alertCells.has(cell);
               const previewDigit = hintInfo.placementMap.get(cell);
               const elimDigits = hintInfo.elimMap.get(cell);
               const isHintFocus = hintInfo.focusCells.has(cell);
+              const chainAssumeDigit = hintInfo.chainAssumeMap.get(cell);
+              const chainStepMeta = hintInfo.chainStepMap.get(cell);
+              const scratchDigit =
+                value === 0 && scratchGrid && scratchGrid[cell] !== 0
+                  ? (scratchGrid[cell]! as Digit)
+                  : undefined;
+              const scratchStepNum = scratchDigit !== undefined ? scratchStepMap.get(cell) : undefined;
 
               const noteMask = game.notes[cell]!;
+              const effectiveCandMask =
+                noteMask !== 0 ? noteMask : legalCandidates ? legalCandidates[cell]! : 0;
+              const isBivalue =
+                highlightBivalue &&
+                !isWon &&
+                value === 0 &&
+                POPCOUNT_512[effectiveCandMask] === 2;
 
               const classNames = [styles.cell];
               if (col === 2 || col === 5) classNames.push(styles.boxRight);
               if (row === 2 || row === 5) classNames.push(styles.boxBottom);
+              if (isBivalue) classNames.push(styles.bivalue);
               if (isPeer) classNames.push(styles.peer);
+              if (scratchDigit !== undefined) classNames.push(styles.scratchCell);
               if (isSameDigit) classNames.push(styles.sameDigit);
               if (isSelected) classNames.push(styles.selected);
               if (isHintFocus) classNames.push(styles.hintFocus);
               if (elimDigits) classNames.push(styles.hintElimCell);
+              if (chainStepMeta) classNames.push(styles.chainStep);
+              if (chainAssumeDigit !== undefined) classNames.push(styles.chainAssume);
               if (previewDigit !== undefined) classNames.push(styles.hintPlace);
               if (isError || isAlert) classNames.push(styles.error);
               const showWinPulse = celebrateWin && isWon && game.selectedCell === null;
@@ -225,32 +209,60 @@ export function Board({
                       aria-hidden="true"
                     />
                   ) : null}
-                  {game.isPaused ? null : value !== 0 ? (
+                  {game.isPaused ? null : chainAssumeDigit !== undefined ? (
+                    <>
+                      <span className={`${styles.stepBadge} ${styles.chainAssumeBadge}`} aria-hidden="true">
+                        设
+                      </span>
+                      <span className={styles.chainAssumeDigit}>{chainAssumeDigit}</span>
+                    </>
+                  ) : chainStepMeta !== undefined ? (
+                    <>
+                      <span className={`${styles.stepBadge} ${styles.chainStepBadge}`} aria-hidden="true">
+                        {chainStepMeta.order}
+                      </span>
+                      <span className={styles.chainStepDigit}>{chainStepMeta.digit}</span>
+                    </>
+                  ) : value !== 0 ? (
                     <span className={isGiven ? styles.givenDigit : styles.userDigit}>
                       {value}
                     </span>
                   ) : previewDigit !== undefined ? (
                     <span className={styles.previewDigit}>{previewDigit}</span>
+                  ) : scratchDigit !== undefined ? (
+                    <>
+                      {scratchStepNum !== undefined ? (
+                        <span className={`${styles.stepBadge} ${styles.scratchBadge}`} aria-hidden="true">
+                          {scratchStepNum}
+                        </span>
+                      ) : null}
+                      <span className={styles.scratchDigit}>{scratchDigit}</span>
+                    </>
                   ) : noteMask !== 0 || elimDigits ? (
-                    <span className={styles.notesGrid} aria-hidden="true">
-                      {DIGITS.map((d) => {
-                        const hasNote = (noteMask & DIGIT_BIT[d]!) !== 0;
-                        const isElim = elimDigits?.has(d) ?? false;
-                        if (!hasNote && !isElim) {
-                          return <span key={d} className={styles.noteSlot} />;
-                        }
-                        const noteClass = isElim
-                          ? styles.noteElim
-                          : highlightedDigit === d
-                            ? styles.noteHighlight
-                            : styles.noteDigit;
-                        return (
-                          <span key={d} className={`${styles.noteSlot} ${noteClass}`}>
-                            {d}
-                          </span>
-                        );
-                      })}
-                    </span>
+                    <>
+                      {isBivalue ? <span className={styles.bivalueDot} aria-hidden="true" /> : null}
+                      <span className={styles.notesGrid} aria-hidden="true">
+                        {DIGITS.map((d) => {
+                          const hasNote = (noteMask & DIGIT_BIT[d]!) !== 0;
+                          const isElim = elimDigits?.has(d) ?? false;
+                          if (!hasNote && !isElim) {
+                            return <span key={d} className={styles.noteSlot} />;
+                          }
+                          const noteClass = isElim
+                            ? styles.noteElim
+                            : highlightedDigit === d
+                              ? styles.noteHighlight
+                              : styles.noteDigit;
+                          return (
+                            <span key={d} className={`${styles.noteSlot} ${noteClass}`}>
+                              {d}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    </>
+                  ) : isBivalue ? (
+                    <span className={styles.bivalueDot} aria-hidden="true" />
                   ) : null}
                 </button>
               );
