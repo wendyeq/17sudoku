@@ -1,5 +1,4 @@
-import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from './constants.ts';
-import { isValidPuzzleString } from './bit-solver.ts';
+import { DIFFICULTY_TIERS, GRID_SIZE, TECHNIQUE_INFO } from './constants.ts';
 import type {
   DifficultyTier,
   PackEntry,
@@ -8,6 +7,15 @@ import type {
   SolveFlag,
   TechniqueCode,
 } from './types.ts';
+
+function isValidPuzzleString(input: string): boolean {
+  if (input.length !== GRID_SIZE) return false;
+  for (let i = 0; i < GRID_SIZE; i++) {
+    const code = input.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+}
 
 const VALID_TECH_CODES = new Set<string>(Object.keys(TECHNIQUE_INFO));
 

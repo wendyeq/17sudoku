@@ -1,14 +1,14 @@
-import { TECHNIQUE_INFO, cellLabel } from '../../core/index.ts';
+import { TECHNIQUE_INFO, cellLabel } from '../../core/constants.ts';
 import type {
   ChainContradiction,
   ChainInferenceStep,
   ContradictionChain,
-  DifficultyTier,
   EliminationAction,
   SolveStep,
   TechniqueCode,
   UnitType,
 } from '../../core/types.ts';
+export { TIER_LABELS } from './tier-labels.ts';
 
 export interface TechniqueLocale {
   readonly zh: string;
@@ -90,15 +90,6 @@ export const TECHNIQUE_LABELS: Readonly<Record<TechniqueCode, TechniqueLocale>> 
     level: 99,
     briefZh: '超出 L1–L10 逻辑规则范围，需要高阶链或试错',
   },
-};
-
-export const TIER_LABELS: Readonly<
-  Record<DifficultyTier, { readonly zh: string; readonly shortZh: string; readonly en: string }>
-> = {
-  easy: { zh: '入门', shortZh: '入门', en: 'Easy' },
-  medium: { zh: '进阶', shortZh: '进阶', en: 'Medium' },
-  hard: { zh: '困难', shortZh: '困难', en: 'Hard' },
-  clue17: { zh: '17提示', shortZh: '17提示', en: '17-Clue' },
 };
 
 function formatUnitZh(type?: UnitType, index?: number): string {

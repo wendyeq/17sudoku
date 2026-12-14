@@ -8,7 +8,7 @@ import {
   type InputMode,
   type ResolvedTheme,
   type ThemeMode,
-} from '../state/game-store.ts';
+} from '../state/board-state.ts';
 import { copyTextToClipboard } from '../utils/clipboard.ts';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './SettingsDialog.module.css';
@@ -36,7 +36,7 @@ export interface SettingsDialogProps {
   readonly onClearCache: () => void;
   readonly onExportProgress: () => void;
   readonly onImportProgress: (file: File) => Promise<ImportFeedback>;
-  readonly onGetProgressText: () => string;
+  readonly onGetProgressText: () => Promise<string> | string;
   readonly onImportProgressText: (text: string) => Promise<ImportFeedback>;
 }
 
@@ -124,7 +124,7 @@ export function SettingsDialog({
   };
 
   const handleCopyProgressText = async () => {
-    const text = onGetProgressText();
+    const text = await onGetProgressText();
     const copied = await copyTextToClipboard(text, backupGroupRef.current);
     if (copied) {
       setTextMode(null);

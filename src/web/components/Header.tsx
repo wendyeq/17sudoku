@@ -1,4 +1,4 @@
-import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from '../../core/index.ts';
+import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from '../../core/constants.ts';
 import type { DifficultyTier, DrillLevel } from '../../core/types.ts';
 import { formatDailyIssueTag } from '../packs/daily.ts';
 import {
@@ -6,9 +6,9 @@ import {
   DRILL_LEVEL_META,
   type DrillState,
   type DrillStats,
-} from '../state/drill-store.ts';
-import type { GameState, ResolvedTheme, ThemeMode } from '../state/game-store.ts';
-import { TIER_LABELS } from '../state/techniques.ts';
+} from '../state/drill-meta.ts';
+import type { GameState, ResolvedTheme, ThemeMode } from '../state/board-state.ts';
+import { TIER_LABELS } from '../state/tier-labels.ts';
 import { formatDuration } from '../utils/format.ts';
 import styles from './Header.module.css';
 import { BrandLogoIcon, CheckIcon, SettingsIcon, StatsIcon } from './Icons.tsx';

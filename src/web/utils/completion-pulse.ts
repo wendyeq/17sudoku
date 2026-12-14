@@ -8,8 +8,8 @@ import {
   GRID_SIZE,
   ROW_CELLS,
   ROW_OF,
-} from '../../core/index.ts';
-import type { GameState } from '../state/game-store.ts';
+} from '../../core/constants.ts';
+import type { GameState } from '../state/board-state.ts';
 
 export interface CompletionPulseOptions {
   readonly includeDigitInConflict: boolean;

@@ -1,4 +1,4 @@
-import { DIFFICULTY_TIERS } from '../../core/index.ts';
+import { DIFFICULTY_TIERS } from '../../core/constants.ts';
 import type { DifficultyTier } from '../../core/types.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
@@ -9,7 +9,7 @@ import {
   type GameSettings,
   type PlayedIndexMap,
   type PlayerStats,
-} from './game-store.ts';
+} from './board-state.ts';
 import {
   saveMergedStats,
   savePlayedProgress,

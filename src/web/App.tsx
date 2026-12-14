@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COL_OF, ROW_OF } from '../core/index.ts';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { COL_OF, ROW_OF } from '../core/constants.ts';
 import type { DifficultyTier, Digit, DrillLevel, PackManifest } from '../core/types.ts';
 import {
   buildDailyEntry,
@@ -7,6 +7,7 @@ import {
   selectDailyChallenge,
 } from './packs/daily.ts';
 import { clearPackCache, loadManifest, loadTierPack } from './packs/loader.ts';
+import { STARTER_EASY_PUZZLE } from './packs/starter-puzzle.ts';
 import {
   DEFAULT_SETTINGS,
   applyActiveHint,
@@ -14,7 +15,7 @@ import {
   arePlayerStatsEqual,
   areSettingsEqual,
   createEmptyPlayerStats,
-  createGameState,
+  createGameStateWithSolution,
   dismissHint,
   eraseCell,
   mergePlayerStats,
@@ -24,8 +25,6 @@ import {
   pressDigit,
   recordGameWin,
   redo,
-  requestPlacementHint,
-  requestStepHint,
   resolveHighlightBivalue,
   resolveHintStyle,
   resolveTheme,
@@ -50,33 +49,13 @@ import {
   type PlayerStats,
   type ResolvedTheme,
   type ThemeMode,
-} from './state/game-store.ts';
+} from './state/board-state.ts';
 import {
   DRILL_LEVEL_META,
-  applyDrillHintSolution,
-  clearDrillScratch,
-  createDrillState,
   createEmptyDrillStats,
-  dismissDrillHint,
-  eraseDrillCell,
-  getDrillConflictCells,
-  pickNextDrillEndgame,
-  pressDrillDigit,
-  recordDrillSolve,
-  requestDrillHint,
-  setDrillChainStep,
-  setDrillInputMode,
-  setDrillSelectedCell,
-  stepDrillChain,
-  tapDrillCell,
-  toggleDrillAllNotes,
-  toggleDrillHighlightBivalue,
-  toggleDrillNotesMode,
-  toggleDrillScratchMode,
-  undoDrillScratch,
   type DrillState,
   type DrillStats,
-} from './state/drill-store.ts';
+} from './state/drill-meta.ts';
 import {
   KEY_PLAYED_V2,
   KEY_SETTINGS,
@@ -98,13 +77,6 @@ import {
   saveStats,
 } from './state/persistence.ts';
 import {
-  MAX_BACKUP_BYTES,
-  applyProgressBackup,
-  buildBackupFilename,
-  parseProgressBackup,
-  serializeProgressBackup,
-} from './state/backup.ts';
-import {
   arePlayedProgressEqual,
   createEmptyPlayedProgress,
   decodePlayedProgress,
@@ -121,25 +93,72 @@ import {
 } from './state/solved-bitset.ts';
 import { getWebStorage } from './storage/adapter.ts';
 import { Board } from './components/Board.tsx';
-import { DrillControls } from './components/DrillControls.tsx';
 import { Header } from './components/Header.tsx';
-import { HintBanner } from './components/HintBanner.tsx';
 import { Keypad } from './components/Keypad.tsx';
-import { SettingsDialog, type ImportFeedback } from './components/SettingsDialog.tsx';
-import { StatsDialog } from './components/StatsDialog.tsx';
-import { WinConfetti } from './components/WinConfetti.tsx';
-import { WinHonorOverlay } from './components/WinHonorOverlay.tsx';
-import { WinPanel } from './components/WinPanel.tsx';
+import type { ImportFeedback } from './components/SettingsDialog.tsx';
 import { detectCompletedPulses } from './utils/completion-pulse.ts';
-import { getTotalWins } from './utils/milestones.ts';
-import { pickNextPauseTip, type PauseTip } from './utils/pause-tips.ts';
-import {
-  buildWinSummary,
-  findWinOriginCell,
-  type WinContext,
-  type WinTier,
-} from './utils/win-summary.ts';
+import type { PauseTip } from './utils/pause-tips.ts';
+import type { WinContext, WinTier } from './utils/win-summary.ts';
 import styles from './App.module.css';
+
+type GameSolverModule = typeof import('./state/game-solver.ts');
+type DrillStoreModule = typeof import('./state/drill-store.ts');
+type BackupModule = typeof import('./state/backup.ts');
+type PauseTipsModule = typeof import('./utils/pause-tips.ts');
+type WinSummaryModule = typeof import('./utils/win-summary.ts');
+
+const MAX_BACKUP_BYTES = 1024 * 1024;
+
+let gameSolverPromise: Promise<GameSolverModule> | null = null;
+const loadGameSolver = (): Promise<GameSolverModule> =>
+  (gameSolverPromise ??= import('./state/game-solver.ts'));
+
+let drillStorePromise: Promise<DrillStoreModule> | null = null;
+const loadDrillStore = (): Promise<DrillStoreModule> =>
+  (drillStorePromise ??= import('./state/drill-store.ts'));
+
+let backupModulePromise: Promise<BackupModule> | null = null;
+const loadBackupModule = (): Promise<BackupModule> =>
+  (backupModulePromise ??= import('./state/backup.ts'));
+
+let pauseTipsPromise: Promise<PauseTipsModule> | null = null;
+const loadPauseTipsModule = (): Promise<PauseTipsModule> =>
+  (pauseTipsPromise ??= import('./utils/pause-tips.ts'));
+
+let winSummaryPromise: Promise<WinSummaryModule> | null = null;
+const loadWinSummaryModule = (): Promise<WinSummaryModule> =>
+  (winSummaryPromise ??= import('./utils/win-summary.ts'));
+
+const LazyDrillControls = lazy(() =>
+  import('./components/DrillControls.tsx').then((m) => ({ default: m.DrillControls })),
+);
+const LazyHintBanner = lazy(() =>
+  import('./components/HintBanner.tsx').then((m) => ({ default: m.HintBanner })),
+);
+const LazySettingsDialog = lazy(() =>
+  import('./components/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
+);
+const LazyStatsDialog = lazy(() =>
+  import('./components/StatsDialog.tsx').then((m) => ({ default: m.StatsDialog })),
+);
+const LazyWinConfetti = lazy(() =>
+  import('./components/WinConfetti.tsx').then((m) => ({ default: m.WinConfetti })),
+);
+const LazyWinHonorOverlay = lazy(() =>
+  import('./components/WinHonorOverlay.tsx').then((m) => ({ default: m.WinHonorOverlay })),
+);
+const LazyWinPanel = lazy(() =>
+  import('./components/WinPanel.tsx').then((m) => ({ default: m.WinPanel })),
+);
+
+function sumTotalWins(stats: PlayerStats): number {
+  return (
+    stats.tiers.easy.completedCount +
+    stats.tiers.medium.completedCount +
+    stats.tiers.hard.completedCount +
+    stats.tiers.clue17.completedCount
+  );
+}
 
 const THEME_CYCLE: readonly ResolvedTheme[] = ['eyecare', 'dark', 'light'];
 const TIMER_SAVE_INTERVAL_SEC = 8;
@@ -296,6 +315,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const [winContext, setWinContext] = useState<WinContext>(EMPTY_WIN_CONTEXT);
+  const [winTier, setWinTier] = useState<WinTier>('highlight');
   const [freshWin, setFreshWin] = useState<boolean>(false);
   const [showHonorOverlay, setShowHonorOverlay] = useState<boolean>(false);
   const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
@@ -307,6 +327,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
+  const drillStoreRef = useRef<DrillStoreModule | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
   const supportsPopover =
     typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
@@ -368,12 +389,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setShowHonorOverlay(false);
     setConfettiBurstKey(0);
     setWinContext(EMPTY_WIN_CONTEXT);
+    setWinTier('highlight');
   }, [clearHonorTimer, clearPulseState]);
 
   const triggerWinCeremony = useCallback(
-    (ctx: WinContext) => {
+    (ctx: WinContext, tier: WinTier = 'highlight') => {
       clearHonorTimer();
       setWinContext(ctx);
+      setWinTier(tier);
       setFreshWin(true);
       setConfettiBurstKey((k) => k + 1);
       const reducedMotion =
@@ -411,9 +434,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     if (!game) return;
 
     if (game.isPaused && !prev?.isPaused) {
-      const nextTip = pickNextPauseTip(lastPauseTipIdRef.current);
-      lastPauseTipIdRef.current = nextTip.id;
-      setPauseTip(nextTip);
+      void loadPauseTipsModule().then(({ pickNextPauseTip }) => {
+        const nextTip = pickNextPauseTip(lastPauseTipIdRef.current);
+        lastPauseTipIdRef.current = nextTip.id;
+        setPauseTip(nextTip);
+      });
     }
 
     if (!prev || !hydratedRef.current) return;
@@ -476,7 +501,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           setManifest(mf);
         }
 
-        const pack = await loadTierPack(tier, mf);
+        const [pack, { createGameState }] = await Promise.all([
+          loadTierPack(tier, mf),
+          loadGameSolver(),
+        ]);
         if (seq !== loadSeqRef.current) return;
 
         const curPlayed = overridePlayed ?? playedProgressRef.current;
@@ -550,7 +578,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       }
 
       const selection = selectDailyChallenge(dateKey, mf);
-      const pack = await loadTierPack(selection.tier, mf);
+      const [pack, { createGameState }] = await Promise.all([
+        loadTierPack(selection.tier, mf),
+        loadGameSolver(),
+      ]);
       if (seq !== loadSeqRef.current) return;
 
       const baseEntry = pack.entries[selection.puzzleIndex]!;
@@ -593,21 +624,25 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         }
 
         const packTier = DRILL_LEVEL_META[level].packTier;
-        const pack = await loadTierPack(packTier, mf);
+        const [pack, drillMod] = await Promise.all([
+          loadTierPack(packTier, mf),
+          loadDrillStore(),
+        ]);
         if (seq !== drillLoadSeqRef.current) return;
+        drillStoreRef.current = drillMod;
 
         const storedCursor = drillStatsRef.current.cursors[level] ?? 0;
         const startCursor = advanceCursor
           ? (drillNextCursorRef.current ?? storedCursor + 1)
           : storedCursor;
-        const picked = pickNextDrillEndgame(pack.entries, level, startCursor);
+        const picked = drillMod.pickNextDrillEndgame(pack.entries, level, startCursor);
         if (!picked) {
           setErrorMsg('未能从当前题库抽取符合条件的双值格残局');
           return;
         }
 
         drillNextCursorRef.current = picked.nextCursor;
-        const nextDrill = createDrillState(
+        const nextDrill = drillMod.createDrillState(
           picked.endgame,
           level,
           picked.puzzleIndex,
@@ -633,7 +668,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   // Persist drill stats when a drill endgame is solved
   useEffect(() => {
     if (!drill || drill.status !== 'solved' || drill.statsRecorded) return;
-    const nextStats = recordDrillSolve(
+    const drillMod = drillStoreRef.current;
+    if (!drillMod) return;
+    const nextStats = drillMod.recordDrillSolve(
       drillStatsRef.current,
       drill,
       drillNextCursorRef.current ?? drill.puzzleIndex + 1,
@@ -647,7 +684,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setDrill(marked);
   }, [drill, storage]);
 
-  // Initial hydration on mount
+  // Initial hydration on mount: render savedGame or embedded starter puzzle with 0ms network wait
   useEffect(() => {
     let cancelled = false;
     hydratedRef.current = false;
@@ -686,17 +723,6 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         solvedProgressRef.current = mergedSolved;
         drillStatsRef.current = loadedDrillStats;
 
-        let mf: PackManifest | null = null;
-        try {
-          mf = await loadManifest();
-          if (!cancelled) {
-            setManifest(mf);
-            manifestRef.current = mf;
-          }
-        } catch (mfErr) {
-          if (!savedGame) throw mfErr;
-        }
-
         if (savedGame) {
           let synced = setErrorMode(
             setInputMode(savedGame, loadedSettings.inputMode),
@@ -708,20 +734,59 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           ) {
             synced = { ...synced, selectedCell: null, activeDigit: null };
           }
-          if (!cancelled) {
-            setGame(synced);
-            setLoading(false);
+          setGame(synced);
+          setLoading(false);
+          hydratedRef.current = true;
+          if (synced.status === 'won') {
+            void loadWinSummaryModule().then(({ buildWinSummary }) => {
+              if (!cancelled) {
+                setWinTier(buildWinSummary(synced, mergedStats, EMPTY_WIN_CONTEXT).tier);
+              }
+            });
           }
         } else {
-          await startTierGame('easy', mf, loadedSettings, mergedPlayed);
+          const starterGame = createGameStateWithSolution(
+            STARTER_EASY_PUZZLE.entry,
+            {
+              kind: 'pack',
+              tier: STARTER_EASY_PUZZLE.tier,
+              puzzleIndex: STARTER_EASY_PUZZLE.puzzleIndex,
+            },
+            STARTER_EASY_PUZZLE.solution,
+            { settings: loadedSettings },
+          );
+          const nextPlayed = mergePlayedProgress(mergedPlayed, {
+            indices: {
+              ...mergedPlayed.indices,
+              easy: [...mergedPlayed.indices.easy, STARTER_EASY_PUZZLE.puzzleIndex],
+            },
+            cycles: mergedPlayed.cycles,
+          });
+          playedProgressRef.current = nextPlayed;
+          setPlayedProgress(nextPlayed);
+          void savePlayedProgress(storage, nextPlayed).catch(() => {});
+          setGame(starterGame);
+          setLoading(false);
+          hydratedRef.current = true;
         }
+
+        // Refresh pack manifest (and warm easy pack cache for new users) in background
+        void loadManifest()
+          .then((mf) => {
+            if (cancelled) return;
+            setManifest(mf);
+            manifestRef.current = mf;
+            if (!savedGame) {
+              void loadTierPack('easy', mf).catch(() => {});
+            }
+          })
+          .catch(() => {
+            // Offline or slow network: starter puzzle or local save is already playable
+          });
       } catch (err) {
         if (!cancelled) {
           setErrorMsg((err as Error).message || '初始化失败');
           setLoading(false);
-        }
-      } finally {
-        if (!cancelled) {
           hydratedRef.current = true;
         }
       }
@@ -730,7 +795,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     return () => {
       cancelled = true;
     };
-  }, [storage, startTierGame]);
+  }, [storage]);
 
   // Listen for external chrome.storage.sync updates without interrupting the active board
   useEffect(() => {
@@ -824,11 +889,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
           : null;
       const previousStreak = prevStats.daily.currentStreak;
-      const previousTotalWins = getTotalWins(prevStats);
+      const previousTotalWins = sumTotalWins(prevStats);
       const isFirstDailyWinToday =
         game.source.kind === 'daily' &&
         !prevStats.daily.completedDates.includes(game.source.dateKey);
-      const originCell = findWinOriginCell(game);
 
       const { stats: nextStats, isNewBest } = recordGameWin(prevStats, game, todayKey);
       const isFirstClue17Win =
@@ -872,18 +936,22 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       lastSavedGameRef.current = marked;
       setGame(marked);
       void saveGameState(storage, marked);
-      triggerWinCeremony({
-        isNewBest,
-        previousBestSec,
-        previousAvgSec,
-        originCell,
-        previousStreak,
-        isFirstDailyWinToday,
-        isFirstClue17Win,
-        previousTotalWins,
-        isNewlySolvedClue17,
-        solvedClue17Count,
-        totalClue17Count,
+      void loadWinSummaryModule().then(({ buildWinSummary, findWinOriginCell }) => {
+        const ctx: WinContext = {
+          isNewBest,
+          previousBestSec,
+          previousAvgSec,
+          originCell: findWinOriginCell(game),
+          previousStreak,
+          isFirstDailyWinToday,
+          isFirstClue17Win,
+          previousTotalWins,
+          isNewlySolvedClue17,
+          solvedClue17Count,
+          totalClue17Count,
+        };
+        const tier = buildWinSummary(marked, nextStats, ctx).tier;
+        triggerWinCeremony(ctx, tier);
       });
       return;
     }
@@ -895,18 +963,24 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         prevTierStats.completedCount > 0
           ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
           : null;
-      triggerWinCeremony({
-        isNewBest: false,
-        previousBestSec: prevTierStats.bestTimeSec,
-        previousAvgSec,
-        originCell: findWinOriginCell(game),
-        previousStreak: curStats.daily.currentStreak,
-        isFirstDailyWinToday: false,
-        isFirstClue17Win: false,
-        previousTotalWins: getTotalWins(curStats),
-        isNewlySolvedClue17: false,
-        solvedClue17Count: solvedProgressRef.current.clue17.length,
-        totalClue17Count: manifestRef.current?.tiers.clue17.count ?? 1000,
+      const solvedClue17Count = solvedProgressRef.current.clue17.length;
+      const totalClue17Count = manifestRef.current?.tiers.clue17.count ?? 1000;
+      void loadWinSummaryModule().then(({ buildWinSummary, findWinOriginCell }) => {
+        const ctx: WinContext = {
+          isNewBest: false,
+          previousBestSec: prevTierStats.bestTimeSec,
+          previousAvgSec,
+          originCell: findWinOriginCell(game),
+          previousStreak: curStats.daily.currentStreak,
+          isFirstDailyWinToday: false,
+          isFirstClue17Win: false,
+          previousTotalWins: sumTotalWins(curStats),
+          isNewlySolvedClue17: false,
+          solvedClue17Count,
+          totalClue17Count,
+        };
+        const tier = buildWinSummary(game, curStats, ctx).tier;
+        triggerWinCeremony(ctx, tier);
       });
     }
 
@@ -978,6 +1052,19 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     };
   }, [storage]);
 
+  const handleRequestStepHint = useCallback(() => {
+    const style = resolveHintStyle(settingsRef.current);
+    void loadGameSolver().then(({ requestStepHint }) => {
+      setGame((prev) => (prev ? requestStepHint(prev, style) : prev));
+    });
+  }, []);
+
+  const handleRequestPlacementHint = useCallback(() => {
+    void loadGameSolver().then(({ requestPlacementHint }) => {
+      setGame((prev) => (prev ? requestPlacementHint(prev) : prev));
+    });
+  }, []);
+
   // Global keyboard navigation and shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -994,7 +1081,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
       if (viewModeRef.current === 'drill') {
         const currentDrill = drillRef.current;
-        if (!currentDrill || e.metaKey || e.ctrlKey || e.altKey) return;
+        const drillMod = drillStoreRef.current;
+        if (!currentDrill || !drillMod || e.metaKey || e.ctrlKey || e.altKey) return;
 
         if (
           e.key === 'Enter' &&
@@ -1007,7 +1095,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           }
           if (currentDrill.activeChain) {
             e.preventDefault();
-            setDrill((prev) => (prev ? applyDrillHintSolution(prev) : prev));
+            setDrill((prev) => (prev ? drillMod.applyDrillHintSolution(prev) : prev));
             return;
           }
         }
@@ -1015,12 +1103,12 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         if (e.key === 'Escape') {
           if (currentDrill.scratchOrder.length > 0) {
             e.preventDefault();
-            setDrill((prev) => (prev ? clearDrillScratch(prev) : prev));
+            setDrill((prev) => (prev ? drillMod.clearDrillScratch(prev) : prev));
             return;
           }
           if (currentDrill.activeChain && currentDrill.status === 'playing') {
             e.preventDefault();
-            setDrill((prev) => (prev ? dismissDrillHint(prev) : prev));
+            setDrill((prev) => (prev ? drillMod.dismissDrillHint(prev) : prev));
           }
           return;
         }
@@ -1030,7 +1118,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         if (e.key >= '1' && e.key <= '9') {
           e.preventDefault();
           const digit = Number.parseInt(e.key, 10) as Digit;
-          setDrill((prev) => (prev ? pressDrillDigit(prev, digit) : prev));
+          setDrill((prev) => (prev ? drillMod.pressDrillDigit(prev, digit) : prev));
           return;
         }
 
@@ -1038,7 +1126,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           if (currentDrill.selectedCell !== null) {
             e.preventDefault();
             const cell = currentDrill.selectedCell;
-            setDrill((prev) => (prev ? eraseDrillCell(prev, cell) : prev));
+            setDrill((prev) => (prev ? drillMod.eraseDrillCell(prev, cell) : prev));
           }
           return;
         }
@@ -1059,26 +1147,26 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             else if (e.key === 'ArrowDown') r = (r + 1) % 9;
             else if (e.key === 'ArrowLeft') c = (c + 8) % 9;
             else if (e.key === 'ArrowRight') c = (c + 1) % 9;
-            return setDrillSelectedCell(prev, r * 9 + c);
+            return drillMod.setDrillSelectedCell(prev, r * 9 + c);
           });
           return;
         }
 
         if (e.key === 'b' || e.key === 'B') {
           e.preventDefault();
-          setDrill((prev) => (prev ? toggleDrillHighlightBivalue(prev) : prev));
+          setDrill((prev) => (prev ? drillMod.toggleDrillHighlightBivalue(prev) : prev));
           return;
         }
 
         if (e.key === 'g' || e.key === 'G') {
           e.preventDefault();
-          setDrill((prev) => (prev ? toggleDrillScratchMode(prev) : prev));
+          setDrill((prev) => (prev ? drillMod.toggleDrillScratchMode(prev) : prev));
           return;
         }
 
         if (e.key === 'n' || e.key === 'N') {
           e.preventDefault();
-          setDrill((prev) => (prev ? toggleDrillNotesMode(prev) : prev));
+          setDrill((prev) => (prev ? drillMod.toggleDrillNotesMode(prev) : prev));
           return;
         }
 
@@ -1086,13 +1174,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           e.preventDefault();
           const nextMode: InputMode =
             currentDrill.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
-          setDrill((prev) => (prev ? setDrillInputMode(prev, nextMode) : prev));
+          setDrill((prev) => (prev ? drillMod.setDrillInputMode(prev, nextMode) : prev));
           return;
         }
 
         if (e.key === 'h' || e.key === 'H') {
           e.preventDefault();
-          setDrill((prev) => (prev ? requestDrillHint(prev) : prev));
+          setDrill((prev) => (prev ? drillMod.requestDrillHint(prev) : prev));
         }
         return;
       }
@@ -1193,10 +1281,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
       if (e.key === 'h' || e.key === 'H') {
         e.preventDefault();
-        const style = resolveHintStyle(settingsRef.current);
-        setGame((prev) =>
-          prev ? (e.shiftKey ? requestPlacementHint(prev) : requestStepHint(prev, style)) : prev,
-        );
+        if (e.shiftKey) {
+          handleRequestPlacementHint();
+        } else {
+          handleRequestStepHint();
+        }
         return;
       }
 
@@ -1218,7 +1307,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openDialog, showHonorOverlay, loadDrillEndgame]);
+  }, [
+    openDialog,
+    showHonorOverlay,
+    loadDrillEndgame,
+    handleRequestStepHint,
+    handleRequestPlacementHint,
+  ]);
 
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
     setSettings((prev) => ({ ...prev, theme }));
@@ -1321,7 +1416,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     showToast('已清理离线分片缓存，下次切换难度时将重新校验加载');
   }, [showToast]);
 
-  const buildCurrentProgressJson = useCallback(() => {
+  const buildCurrentProgressJson = useCallback(async () => {
+    const { serializeProgressBackup } = await loadBackupModule();
     return serializeProgressBackup({
       settings: settingsRef.current,
       stats: statsRef.current,
@@ -1331,22 +1427,26 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   }, []);
 
   const handleExportProgress = useCallback(() => {
-    const json = buildCurrentProgressJson();
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = buildBackupFilename(getLocalDateKey());
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('已导出进度备份文件');
+    void Promise.all([buildCurrentProgressJson(), loadBackupModule()]).then(
+      ([json, { buildBackupFilename }]) => {
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = buildBackupFilename(getLocalDateKey());
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('已导出进度备份文件');
+      },
+    );
   }, [buildCurrentProgressJson, showToast]);
 
   const handleImportProgressText = useCallback(
     async (text: string): Promise<ImportFeedback> => {
       const todayKey = getLocalDateKey();
+      const { applyProgressBackup, parseProgressBackup } = await loadBackupModule();
       const parsed = parseProgressBackup(text, todayKey);
       if (!parsed.ok) {
         return { ok: false, message: parsed.error };
@@ -1412,11 +1512,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
   const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
   const highlightBivalue = resolveHighlightBivalue(settings);
-  const winTier: WinTier =
-    game?.status === 'won' ? buildWinSummary(game, stats, winContext).tier : 'highlight';
   const drillBoardGame = useMemo(() => (drill ? drillToBoardGame(drill) : null), [drill]);
   const drillConflictCells = useMemo(
-    () => (drill ? getDrillConflictCells(drill) : undefined),
+    () => (drill && drillStoreRef.current ? drillStoreRef.current.getDrillConflictCells(drill) : undefined),
     [drill],
   );
   const drillChainOverlay = useMemo(
@@ -1430,7 +1528,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   return (
     <div className={styles.page}>
       <main className={styles.shell}>
-        <WinConfetti burstKey={confettiBurstKey} theme={resolvedTheme} tier={winTier} />
+        {confettiBurstKey > 0 ? (
+          <Suspense fallback={null}>
+            <LazyWinConfetti burstKey={confettiBurstKey} theme={resolvedTheme} tier={winTier} />
+          </Suspense>
+        ) : null}
         <Header
           game={game}
           activeTier={activeTier}
@@ -1491,59 +1593,119 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 scratchGrid={drill.scratchGrid}
                 scratchOrder={drill.scratchOrder}
                 extraErrorCells={drillConflictCells}
-                onCellTap={(cell) => setDrill((prev) => (prev ? tapDrillCell(prev, cell) : prev))}
-                onResume={() => {}}
-              />
-              <DrillControls
-                drill={drill}
-                onPressDigit={(digit) =>
-                  setDrill((prev) => (prev ? pressDrillDigit(prev, digit) : prev))
-                }
-                onErase={() =>
+                onCellTap={(cell) =>
                   setDrill((prev) =>
-                    prev && prev.selectedCell !== null
-                      ? eraseDrillCell(prev, prev.selectedCell)
+                    prev && drillStoreRef.current
+                      ? drillStoreRef.current.tapDrillCell(prev, cell)
                       : prev,
                   )
                 }
-                onToggleBivalue={() =>
-                  setDrill((prev) => (prev ? toggleDrillHighlightBivalue(prev) : prev))
-                }
-                onToggleScratch={() =>
-                  setDrill((prev) => (prev ? toggleDrillScratchMode(prev) : prev))
-                }
-                onUndoScratch={() =>
-                  setDrill((prev) => (prev ? undoDrillScratch(prev) : prev))
-                }
-                onClearScratch={() =>
-                  setDrill((prev) => (prev ? clearDrillScratch(prev) : prev))
-                }
-                onToggleNotes={() =>
-                  setDrill((prev) => (prev ? toggleDrillNotesMode(prev) : prev))
-                }
-                onToggleAllNotes={() =>
-                  setDrill((prev) => (prev ? toggleDrillAllNotes(prev) : prev))
-                }
-                onChangeInputMode={(mode) =>
-                  setDrill((prev) => (prev ? setDrillInputMode(prev, mode) : prev))
-                }
-                onRequestHint={() =>
-                  setDrill((prev) => (prev ? requestDrillHint(prev) : prev))
-                }
-                onApplyHint={() =>
-                  setDrill((prev) => (prev ? applyDrillHintSolution(prev) : prev))
-                }
-                onDismissHint={() =>
-                  setDrill((prev) => (prev ? dismissDrillHint(prev) : prev))
-                }
-                onStepChain={(delta) =>
-                  setDrill((prev) => (prev ? stepDrillChain(prev, delta) : prev))
-                }
-                onSelectChainStep={(idx) =>
-                  setDrill((prev) => (prev ? setDrillChainStep(prev, idx) : prev))
-                }
-                onNextDrill={handleNextDrill}
+                onResume={() => {}}
               />
+              <Suspense fallback={null}>
+                <LazyDrillControls
+                  drill={drill}
+                  onPressDigit={(digit) =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.pressDrillDigit(prev, digit)
+                        : prev,
+                    )
+                  }
+                  onErase={() =>
+                    setDrill((prev) =>
+                      prev && prev.selectedCell !== null && drillStoreRef.current
+                        ? drillStoreRef.current.eraseDrillCell(prev, prev.selectedCell)
+                        : prev,
+                    )
+                  }
+                  onToggleBivalue={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.toggleDrillHighlightBivalue(prev)
+                        : prev,
+                    )
+                  }
+                  onToggleScratch={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.toggleDrillScratchMode(prev)
+                        : prev,
+                    )
+                  }
+                  onUndoScratch={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.undoDrillScratch(prev)
+                        : prev,
+                    )
+                  }
+                  onClearScratch={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.clearDrillScratch(prev)
+                        : prev,
+                    )
+                  }
+                  onToggleNotes={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.toggleDrillNotesMode(prev)
+                        : prev,
+                    )
+                  }
+                  onToggleAllNotes={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.toggleDrillAllNotes(prev)
+                        : prev,
+                    )
+                  }
+                  onChangeInputMode={(mode) =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.setDrillInputMode(prev, mode)
+                        : prev,
+                    )
+                  }
+                  onRequestHint={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.requestDrillHint(prev)
+                        : prev,
+                    )
+                  }
+                  onApplyHint={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.applyDrillHintSolution(prev)
+                        : prev,
+                    )
+                  }
+                  onDismissHint={() =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.dismissDrillHint(prev)
+                        : prev,
+                    )
+                  }
+                  onStepChain={(delta) =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.stepDrillChain(prev, delta)
+                        : prev,
+                    )
+                  }
+                  onSelectChainStep={(idx) =>
+                    setDrill((prev) =>
+                      prev && drillStoreRef.current
+                        ? drillStoreRef.current.setDrillChainStep(prev, idx)
+                        : prev,
+                    )
+                  }
+                  onNextDrill={handleNextDrill}
+                />
+              </Suspense>
             </>
           ) : null
         ) : loading && !game ? (
@@ -1562,14 +1724,16 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               pauseTip={pauseTip}
               winOverlay={
                 game.status === 'won' && showHonorOverlay ? (
-                  <WinHonorOverlay
-                    game={game}
-                    stats={stats}
-                    winContext={winContext}
-                    loading={loading}
-                    onNextPuzzle={handleNewGame}
-                    onDismissToBoard={() => setShowHonorOverlay(false)}
-                  />
+                  <Suspense fallback={null}>
+                    <LazyWinHonorOverlay
+                      game={game}
+                      stats={stats}
+                      winContext={winContext}
+                      loading={loading}
+                      onNextPuzzle={handleNewGame}
+                      onDismissToBoard={() => setShowHonorOverlay(false)}
+                    />
+                  </Suspense>
                 ) : null
               }
               onCellTap={(cell) => setGame((prev) => (prev ? tapCell(prev, cell) : prev))}
@@ -1577,38 +1741,40 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             />
 
             {game.activeHint && !game.isPaused ? (
-              <HintBanner
-                activeHint={game.activeHint}
-                onApply={() => setGame((prev) => (prev ? applyActiveHint(prev) : prev))}
-                onJumpToPlacement={() =>
-                  setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
-                }
-                onRevealFallback={() =>
-                  setGame((prev) => (prev ? applySolutionFallbackHint(prev) : prev))
-                }
-                onStepChain={(delta) =>
-                  setGame((prev) => (prev ? stepActiveChainHint(prev, delta) : prev))
-                }
-                onSelectChainStep={(idx) =>
-                  setGame((prev) => (prev ? setActiveChainStep(prev, idx) : prev))
-                }
-                onDismiss={() => setGame((prev) => (prev ? dismissHint(prev) : prev))}
-              />
+              <Suspense fallback={null}>
+                <LazyHintBanner
+                  activeHint={game.activeHint}
+                  onApply={() => setGame((prev) => (prev ? applyActiveHint(prev) : prev))}
+                  onJumpToPlacement={handleRequestPlacementHint}
+                  onRevealFallback={() =>
+                    setGame((prev) => (prev ? applySolutionFallbackHint(prev) : prev))
+                  }
+                  onStepChain={(delta) =>
+                    setGame((prev) => (prev ? stepActiveChainHint(prev, delta) : prev))
+                  }
+                  onSelectChainStep={(idx) =>
+                    setGame((prev) => (prev ? setActiveChainStep(prev, idx) : prev))
+                  }
+                  onDismiss={() => setGame((prev) => (prev ? dismissHint(prev) : prev))}
+                />
+              </Suspense>
             ) : null}
 
             {game.status === 'won' ? (
-              <WinPanel
-                game={game}
-                stats={stats}
-                isNewBest={winContext.isNewBest}
-                honorOverlayOpen={showHonorOverlay}
-                autoFocusNext={freshWin}
-                loading={loading}
-                onNextPuzzle={handleNewGame}
-                onRestartGame={handleRestartGame}
-                onOpenStats={() => setOpenDialog('stats')}
-                onDismissHonor={() => setShowHonorOverlay(false)}
-              />
+              <Suspense fallback={null}>
+                <LazyWinPanel
+                  game={game}
+                  stats={stats}
+                  isNewBest={winContext.isNewBest}
+                  honorOverlayOpen={showHonorOverlay}
+                  autoFocusNext={freshWin}
+                  loading={loading}
+                  onNextPuzzle={handleNewGame}
+                  onRestartGame={handleRestartGame}
+                  onOpenStats={() => setOpenDialog('stats')}
+                  onDismissHonor={() => setShowHonorOverlay(false)}
+                />
+              </Suspense>
             ) : (
               <Keypad
                 game={game}
@@ -1632,14 +1798,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                   setGame((prev) => (prev ? toggleAllNotes(prev) : prev))
                 }
                 onToggleBivalue={handleToggleGameBivalue}
-                onStepHint={() =>
-                  setGame((prev) =>
-                    prev ? requestStepHint(prev, resolveHintStyle(settingsRef.current)) : prev,
-                  )
-                }
-                onPlacementHint={() =>
-                  setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
-                }
+                onStepHint={handleRequestStepHint}
+                onPlacementHint={handleRequestPlacementHint}
                 onChangeInputMode={handleChangeInputMode}
               />
             )}
@@ -1659,35 +1819,43 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         ) : null}
       </main>
 
-      <StatsDialog
-        open={openDialog === 'stats'}
-        stats={stats}
-        todayDateKey={todayDateKey}
-        clue17SolvedCount={solvedProgress.clue17.length}
-        clue17TotalCount={manifest?.tiers.clue17.count ?? 1000}
-        onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
-        onResetStats={handleResetStats}
-      />
+      {openDialog === 'stats' ? (
+        <Suspense fallback={null}>
+          <LazyStatsDialog
+            open
+            stats={stats}
+            todayDateKey={todayDateKey}
+            clue17SolvedCount={solvedProgress.clue17.length}
+            clue17TotalCount={manifest?.tiers.clue17.count ?? 1000}
+            onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
+            onResetStats={handleResetStats}
+          />
+        </Suspense>
+      ) : null}
 
-      <SettingsDialog
-        open={openDialog === 'settings'}
-        settings={settings}
-        resolvedTheme={resolvedTheme}
-        manifest={manifest}
-        appVersion={appVersion}
-        canRestart={game !== null}
-        onClose={() => setOpenDialog((cur) => (cur === 'settings' ? null : cur))}
-        onChangeTheme={handleChangeTheme}
-        onChangeErrorMode={handleChangeErrorMode}
-        onChangeInputMode={handleChangeInputMode}
-        onChangeHintStyle={handleChangeHintStyle}
-        onRestartGame={handleRestartGame}
-        onClearCache={() => void handleClearCache()}
-        onExportProgress={handleExportProgress}
-        onImportProgress={handleImportProgress}
-        onGetProgressText={buildCurrentProgressJson}
-        onImportProgressText={handleImportProgressText}
-      />
+      {openDialog === 'settings' ? (
+        <Suspense fallback={null}>
+          <LazySettingsDialog
+            open
+            settings={settings}
+            resolvedTheme={resolvedTheme}
+            manifest={manifest}
+            appVersion={appVersion}
+            canRestart={game !== null}
+            onClose={() => setOpenDialog((cur) => (cur === 'settings' ? null : cur))}
+            onChangeTheme={handleChangeTheme}
+            onChangeErrorMode={handleChangeErrorMode}
+            onChangeInputMode={handleChangeInputMode}
+            onChangeHintStyle={handleChangeHintStyle}
+            onRestartGame={handleRestartGame}
+            onClearCache={() => void handleClearCache()}
+            onExportProgress={handleExportProgress}
+            onImportProgress={handleImportProgress}
+            onGetProgressText={buildCurrentProgressJson}
+            onImportProgressText={handleImportProgressText}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

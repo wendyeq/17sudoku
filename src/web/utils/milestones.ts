@@ -1,6 +1,6 @@
-import { DIFFICULTY_TIERS } from '../../core/index.ts';
+import { DIFFICULTY_TIERS } from '../../core/constants.ts';
 import { isValidDateKey } from '../packs/daily.ts';
-import type { PlayerStats } from '../state/game-store.ts';
+import type { PlayerStats } from '../state/board-state.ts';
 
 export const STREAK_MILESTONES = [3, 7, 17, 30, 100, 365] as const;
 export const TOTAL_WIN_MILESTONES = [17, 170] as const;

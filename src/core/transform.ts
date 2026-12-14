@@ -1,6 +1,14 @@
 import { GRID_SIZE } from './constants.ts';
-import { isValidPuzzleString } from './bit-solver.ts';
 import type { BoardTransform } from './types.ts';
+
+function isValidPuzzleString(input: string): boolean {
+  if (input.length !== GRID_SIZE) return false;
+  for (let i = 0; i < GRID_SIZE; i++) {
+    const code = input.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+}
 
 export interface SeededRng {
   next(): number; // [0, 1)

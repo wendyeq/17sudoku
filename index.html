@@ -28,26 +28,221 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>17 Sudoku · 纯逻辑数独</title>
     <style>
-      :where(html, body) {
-        margin: 0;
-        background: #ede8d9;
+      :root {
+        --boot-bg: #ede8d9;
+        --boot-surface: #f7f3e7;
+        --boot-muted: #e5dfcc;
+        --boot-border: #d5ceba;
+        --boot-strong: #aba28a;
+        --boot-ink: #2a271f;
+        --boot-sub: #5c5646;
+        --boot-accent: #276e57;
+        --boot-accent-fg: #faf7ee;
+        --boot-err-bg: #f6d5d2;
+        --boot-err-border: #c6362f;
+        --boot-err-ink: #961f1b;
       }
       @media (prefers-color-scheme: dark) {
-        :where(
-            html:not([data-theme='eyecare']):not([data-theme='light']),
-            html:not([data-theme='eyecare']):not([data-theme='light']) body
-          ) {
-          background: #0f141d;
+        :root:not([data-theme='eyecare']):not([data-theme='light']) {
+          --boot-bg: #0f141d;
+          --boot-surface: #171e2b;
+          --boot-muted: #212a3b;
+          --boot-border: #293448;
+          --boot-strong: #41506b;
+          --boot-ink: #edf2fa;
+          --boot-sub: #a1b0c7;
+          --boot-accent: #5ba4ff;
+          --boot-accent-fg: #0a1220;
+          --boot-err-bg: #2e151a;
+          --boot-err-border: #f87171;
+          --boot-err-ink: #fca5a5;
         }
       }
-      :where(html[data-theme='eyecare'], html[data-theme='eyecare'] body) {
-        background: #ede8d9;
+      :root[data-theme='eyecare'] {
+        --boot-bg: #ede8d9;
       }
-      :where(html[data-theme='light'], html[data-theme='light'] body) {
-        background: #f5f5f2;
+      :root[data-theme='light'] {
+        --boot-bg: #f5f5f2;
+        --boot-surface: #ffffff;
+        --boot-muted: #ecece7;
+        --boot-border: #dcdcd5;
+        --boot-strong: #b9bec7;
+        --boot-ink: #171d26;
+        --boot-sub: #536071;
+        --boot-accent: #1d5fd1;
+        --boot-accent-fg: #ffffff;
+        --boot-err-bg: #fee2e2;
+        --boot-err-border: #dc2626;
+        --boot-err-ink: #991b1b;
       }
-      :where(html[data-theme='dark'], html[data-theme='dark'] body) {
-        background: #0f141d;
+      :root[data-theme='dark'] {
+        --boot-bg: #0f141d;
+        --boot-surface: #171e2b;
+        --boot-muted: #212a3b;
+        --boot-border: #293448;
+        --boot-strong: #41506b;
+        --boot-ink: #edf2fa;
+        --boot-sub: #a1b0c7;
+        --boot-accent: #5ba4ff;
+        --boot-accent-fg: #0a1220;
+        --boot-err-bg: #2e151a;
+        --boot-err-border: #f87171;
+        --boot-err-ink: #fca5a5;
+      }
+      :where(html, body) {
+        margin: 0;
+        background: var(--boot-bg);
+        color: var(--boot-ink);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC',
+          'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      }
+      .boot-page {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        justify-content: center;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 14px;
+        box-sizing: border-box;
+      }
+      .boot-shell {
+        width: 100%;
+        max-width: 420px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .boot-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 32px;
+      }
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+      .boot-logo {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: var(--boot-accent);
+        color: var(--boot-accent-fg);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .boot-pills {
+        display: flex;
+        gap: 6px;
+      }
+      .boot-pill {
+        width: 42px;
+        height: 26px;
+        border-radius: 999px;
+        background: var(--boot-surface);
+        border: 1px solid var(--boot-border);
+      }
+      .boot-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+      .boot-tab {
+        height: 32px;
+        border-radius: 8px;
+        background: var(--boot-surface);
+        border: 1px solid var(--boot-border);
+      }
+      .boot-board {
+        width: 100%;
+        max-width: min(100%, max(240px, calc(100vh - 332px)));
+        margin-inline: auto;
+        aspect-ratio: 1 / 1;
+        border-radius: 12px;
+        border: 2px solid var(--boot-strong);
+        background-color: var(--boot-surface);
+        background-image:
+          linear-gradient(to right, var(--boot-border) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--boot-border) 1px, transparent 1px);
+        background-size: calc(100% / 9) calc(100% / 9);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 16px;
+        box-sizing: border-box;
+        text-align: center;
+      }
+      .boot-status {
+        margin: 0;
+        font-size: 13px;
+        color: var(--boot-sub);
+        background: var(--boot-surface);
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--boot-border);
+      }
+      .boot-fallback {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        max-width: 280px;
+        padding: 14px;
+        border-radius: 10px;
+        background: var(--boot-surface);
+        border: 1px solid var(--boot-strong);
+      }
+      .boot-fallback[data-state='timeout'] {
+        display: flex;
+      }
+      .boot-fallback[data-state='error'] {
+        display: flex;
+        background: var(--boot-err-bg);
+        border-color: var(--boot-err-border);
+        color: var(--boot-err-ink);
+      }
+      .boot-fallback-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .boot-fallback-desc {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--boot-sub);
+      }
+      .boot-fallback[data-state='error'] .boot-fallback-desc {
+        color: var(--boot-err-ink);
+      }
+      .boot-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .boot-btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        font: 600 12px/1 inherit;
+        border: 1px solid var(--boot-strong);
+        background: var(--boot-muted);
+        color: var(--boot-ink);
+        cursor: pointer;
+      }
+      .boot-btn-pri {
+        border-color: var(--boot-accent);
+        background: var(--boot-accent);
+        color: var(--boot-accent-fg);
       }
     </style>
     <script>
@@ -83,7 +278,128 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-page" aria-busy="true">
+        <div class="boot-shell">
+          <div class="boot-top">
+            <div class="boot-brand">
+              <span class="boot-logo" aria-hidden="true">17</span>
+              <span>Sudoku</span>
+            </div>
+            <div class="boot-pills" aria-hidden="true">
+              <span class="boot-pill"></span>
+              <span class="boot-pill"></span>
+            </div>
+          </div>
+          <div class="boot-tabs" aria-hidden="true">
+            <span class="boot-tab"></span>
+            <span class="boot-tab"></span>
+            <span class="boot-tab"></span>
+            <span class="boot-tab"></span>
+          </div>
+          <div class="boot-board">
+            <p class="boot-status" id="boot-status">正在启动 17 Sudoku…</p>
+            <div class="boot-fallback" id="boot-fallback" role="alert">
+              <p class="boot-fallback-title" id="boot-fb-title">网络较慢，仍在加载资源…</p>
+              <p class="boot-fallback-desc" id="boot-fb-desc">
+                可继续等待，或刷新重试；若刚更新版本可清理离线缓存后重载。
+              </p>
+              <div class="boot-actions">
+                <button type="button" class="boot-btn boot-btn-pri" id="boot-reload">
+                  刷新页面
+                </button>
+                <button type="button" class="boot-btn" id="boot-reset">清缓存并刷新</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var mounted = false;
+        function showFallback(isError) {
+          if (mounted) return;
+          var box = document.getElementById('boot-fallback');
+          var status = document.getElementById('boot-status');
+          if (!box) return;
+          if (status) status.style.display = 'none';
+          box.dataset.state = isError ? 'error' : 'timeout';
+          if (isError) {
+            var title = document.getElementById('boot-fb-title');
+            var desc = document.getElementById('boot-fb-desc');
+            if (title) title.textContent = '页面资源加载失败';
+            if (desc) desc.textContent = '可能遇到断网或版本切换，请清理离线缓存后重新打开。';
+          }
+        }
+        function onAssetError(e) {
+          if (mounted || !e || !e.target) return;
+          var tag = e.target.tagName;
+          if (tag === 'SCRIPT' || (tag === 'LINK' && e.target.rel === 'stylesheet')) {
+            showFallback(true);
+          }
+        }
+        var timer = window.setTimeout(function () {
+          showFallback(false);
+        }, 6000);
+        window.addEventListener('error', onAssetError, true);
+        var reloadBtn = document.getElementById('boot-reload');
+        if (reloadBtn) {
+          reloadBtn.addEventListener('click', function () {
+            window.location.reload();
+          });
+        }
+        var resetBtn = document.getElementById('boot-reset');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', function () {
+            resetBtn.disabled = true;
+            var jobs = [];
+            if ('serviceWorker' in navigator) {
+              jobs.push(
+                navigator.serviceWorker
+                  .getRegistrations()
+                  .then(function (regs) {
+                    return Promise.all(
+                      regs.map(function (r) {
+                        return r.unregister();
+                      }),
+                    );
+                  })
+                  .catch(function () {}),
+              );
+            }
+            if ('caches' in window) {
+              jobs.push(
+                caches
+                  .keys()
+                  .then(function (keys) {
+                    return Promise.all(
+                      keys
+                        .filter(function (k) {
+                          return k.indexOf('17sudoku-') === 0;
+                        })
+                        .map(function (k) {
+                          return caches.delete(k);
+                        }),
+                    );
+                  })
+                  .catch(function () {}),
+              );
+            }
+            Promise.all(jobs).finally(function () {
+              window.location.reload();
+            });
+          });
+        }
+        window.__17S_BOOT__ = {
+          done: function () {
+            mounted = true;
+            window.clearTimeout(timer);
+            window.removeEventListener('error', onAssetError, true);
+          },
+        };
+      })();
+    </script>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
 </html>

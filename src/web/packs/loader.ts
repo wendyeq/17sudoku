@@ -1,4 +1,5 @@
-import { DIFFICULTY_TIERS, decodeManifest, decodePack } from '../../core/index.ts';
+import { DIFFICULTY_TIERS } from '../../core/constants.ts';
+import { decodeManifest, decodePack } from '../../core/pack-codec.ts';
 import type {
   DifficultyTier,
   PackEntry,
@@ -6,6 +7,7 @@ import type {
   PackTierManifest,
 } from '../../core/types.ts';
 import { getWebStorage, type StorageAdapter } from '../storage/adapter.ts';
+import { STARTUP_TIMEOUTS_MS } from './starter-puzzle.ts';
 
 export type PackUrlResolver = (file: string) => string;
 
@@ -52,6 +54,7 @@ export interface PackLoaderOptions {
   readonly fetchFn?: typeof fetch;
   readonly resolveUrl?: PackUrlResolver;
   readonly forceRefresh?: boolean;
+  readonly timeoutMs?: number;
 }
 
 export interface LoadedTierPack {
@@ -72,6 +75,31 @@ export function resetMemoryPackCache(): void {
   memoryPacks.clear();
 }
 
+async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  url: string,
+  timeoutMs: number,
+): Promise<Response> {
+  if (timeoutMs <= 0 || typeof AbortController === 'undefined') {
+    return fetchFn(url);
+  }
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = globalThis.setTimeout(() => {
+        controller.abort();
+        reject(new Error(`请求超时 (${timeoutMs}ms): ${url}`));
+      }, timeoutMs);
+    });
+    return await Promise.race([fetchFn(url, { signal: controller.signal }), timeoutPromise]);
+  } finally {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
+  }
+}
+
 export async function loadManifest(options: PackLoaderOptions = {}): Promise<PackManifest> {
   if (memoryManifest && !options.forceRefresh) {
     return memoryManifest;
@@ -80,16 +108,18 @@ export async function loadManifest(options: PackLoaderOptions = {}): Promise<Pac
   const cache = options.cache ?? getWebStorage().packCache;
   const fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
   const url = (options.resolveUrl ?? resolvePackUrl)('pack-index.json');
+  const timeoutMs = options.timeoutMs ?? STARTUP_TIMEOUTS_MS.manifestFetch;
 
   try {
-    const response = await fetchFn(url);
+    const response = await fetchWithTimeout(fetchFn, url, timeoutMs);
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} while fetching ${url}`);
     }
     const raw = await response.text();
     const manifest = decodeManifest(raw);
     memoryManifest = manifest;
-    await cache.set(MANIFEST_CACHE_KEY, raw);
+    // Non-blocking background write so IndexedDB latency never stalls startup
+    void cache.set(MANIFEST_CACHE_KEY, raw).catch(() => {});
     return manifest;
   } catch (networkErr) {
     const cachedRaw = await cache.get<string>(MANIFEST_CACHE_KEY);
@@ -98,9 +128,7 @@ export async function loadManifest(options: PackLoaderOptions = {}): Promise<Pac
       memoryManifest = manifest;
       return manifest;
     }
-    throw new Error(
-      `无法加载题库清单 (${url}): ${(networkErr as Error).message}`,
-    );
+    throw new Error(`无法加载题库清单 (${url}): ${(networkErr as Error).message}`);
   }
 }
 
@@ -143,7 +171,7 @@ export async function loadTierPack(
         };
       }
       // SHA-256 mismatch -> invalidate stale/corrupted cache entry
-      await cache.remove(storageKey);
+      void cache.remove(storageKey).catch(() => {});
     }
   }
 
@@ -162,7 +190,8 @@ export async function loadTierPack(
   }
 
   const entries = decodePack(rawText);
-  await cache.set(storageKey, rawText);
+  // Non-blocking background persistence (sync in MemoryStorageAdapter, async in IndexedDB)
+  void cache.set(storageKey, rawText).catch(() => {});
   memoryPacks.set(memKey, entries);
 
   return {

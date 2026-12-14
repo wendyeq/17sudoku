@@ -1,6 +1,6 @@
-import { TECHNIQUE_INFO } from '../../core/index.ts';
+import { TECHNIQUE_INFO } from '../../core/constants.ts';
 import { formatDailyIssueTag } from '../packs/daily.ts';
-import type { GameState, PlayerStats } from '../state/game-store.ts';
+import type { GameState, PlayerStats } from '../state/board-state.ts';
 import { TECHNIQUE_LABELS, TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from './format.ts';
 import { getTotalWins, isStreakMilestone, isTotalWinMilestone } from './milestones.ts';

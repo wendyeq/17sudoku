@@ -1,3 +1,5 @@
+import { STARTUP_TIMEOUTS_MS } from '../packs/starter-puzzle.ts';
+
 /**
  * Async storage abstraction designed for zero-refactor reuse in Chrome MV3
  * (where localStorage/IndexedDB can be swapped for chrome.storage.local).
@@ -90,12 +92,18 @@ const IDB_STORE_NAME = 'kv';
 export class IndexedDbStorageAdapter implements StorageAdapter {
   private readonly dbName: string;
   private readonly storeName: string;
+  private readonly timeoutMs: number;
   private readonly fallback = new MemoryStorageAdapter();
   private dbPromise: Promise<IDBDatabase | null> | null = null;
 
-  constructor(dbName = IDB_DB_NAME, storeName = IDB_STORE_NAME) {
+  constructor(
+    dbName = IDB_DB_NAME,
+    storeName = IDB_STORE_NAME,
+    timeoutMs: number = STARTUP_TIMEOUTS_MS.indexedDbOp,
+  ) {
     this.dbName = dbName;
     this.storeName = storeName;
+    this.timeoutMs = timeoutMs;
   }
 
   private openDb(): Promise<IDBDatabase | null> {
@@ -104,7 +112,18 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
       this.dbPromise = Promise.resolve(null);
       return this.dbPromise;
     }
-    this.dbPromise = new Promise<IDBDatabase | null>((resolve) => {
+    const promise = new Promise<IDBDatabase | null>((resolve) => {
+      let settled = false;
+      const finish = (db: IDBDatabase | null, retryable = false) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        if (retryable && this.dbPromise === promise) {
+          this.dbPromise = null;
+        }
+        resolve(db);
+      };
+      const timer = globalThis.setTimeout(() => finish(null, true), this.timeoutMs);
       try {
         const req = globalThis.indexedDB.open(this.dbName, 1);
         req.onupgradeneeded = () => {
@@ -113,70 +132,108 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
             db.createObjectStore(this.storeName);
           }
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            db.close();
+            if (this.dbPromise === promise) {
+              this.dbPromise = null;
+            }
+          };
+          if (settled) {
+            db.close();
+            return;
+          }
+          finish(db);
+        };
+        req.onerror = () => finish(null, true);
+        req.onblocked = () => finish(null, true);
       } catch {
-        resolve(null);
+        finish(null, true);
       }
     });
-    return this.dbPromise;
+    this.dbPromise = promise;
+    return promise;
   }
 
   async get<T>(key: string): Promise<T | null> {
     const db = await this.openDb();
     if (!db) return this.fallback.get<T>(key);
     return new Promise<T | null>((resolve) => {
+      let settled = false;
+      const finish = (val: T | null) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = globalThis.setTimeout(() => {
+        void this.fallback.get<T>(key).then(finish);
+      }, this.timeoutMs);
       try {
         const tx = db.transaction(this.storeName, 'readonly');
         const store = tx.objectStore(this.storeName);
         const req = store.get(key);
         req.onsuccess = () => {
           const result = req.result;
-          resolve(result === undefined ? null : (result as T));
+          finish(result === undefined ? null : (result as T));
         };
-        req.onerror = () => resolve(null);
+        req.onerror = () => finish(null);
+        tx.onabort = () => finish(null);
       } catch {
-        resolve(null);
+        finish(null);
       }
     });
   }
 
   async set<T>(key: string, value: T): Promise<void> {
+    await this.fallback.set(key, value);
     const db = await this.openDb();
-    if (!db) {
-      await this.fallback.set(key, value);
-      return;
-    }
+    if (!db) return;
     await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve();
+      };
+      const timer = globalThis.setTimeout(finish, this.timeoutMs);
       try {
         const tx = db.transaction(this.storeName, 'readwrite');
         const store = tx.objectStore(this.storeName);
         store.put(value, key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-        tx.onabort = () => resolve();
+        tx.oncomplete = finish;
+        tx.onerror = finish;
+        tx.onabort = finish;
       } catch {
-        resolve();
+        finish();
       }
     });
   }
 
   async remove(key: string): Promise<void> {
+    await this.fallback.remove(key);
     const db = await this.openDb();
-    if (!db) {
-      await this.fallback.remove(key);
-      return;
-    }
+    if (!db) return;
     await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve();
+      };
+      const timer = globalThis.setTimeout(finish, this.timeoutMs);
       try {
         const tx = db.transaction(this.storeName, 'readwrite');
         const store = tx.objectStore(this.storeName);
         store.delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-        tx.onabort = () => resolve();
+        tx.oncomplete = finish;
+        tx.onerror = finish;
+        tx.onabort = finish;
       } catch {
-        resolve();
+        finish();
       }
     });
   }

@@ -7,11 +7,11 @@ import {
   ROW_OF,
   arePeers,
   cellLabel,
-  computePureLegalCandidates,
   maskToDigits,
-} from '../../core/index.ts';
+} from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
-import { getErrorCells, type GameState } from '../state/game-store.ts';
+import { getErrorCells, type GameState } from '../state/board-state.ts';
+import { computePureLegalCandidates } from '../state/grid-utils.ts';
 import { buildHintHighlights, type ChainOverlayInfo } from '../state/hint-highlights.ts';
 import type { PauseTip } from '../utils/pause-tips.ts';
 import styles from './Board.module.css';

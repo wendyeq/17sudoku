@@ -1,6 +1,6 @@
-import { DIFFICULTY_TIERS } from '../../core/index.ts';
+import { DIFFICULTY_TIERS } from '../../core/constants.ts';
 import type { DifficultyTier } from '../../core/types.ts';
-import { createEmptyPlayedMap, type PlayedIndexMap } from './game-store.ts';
+import { createEmptyPlayedMap, type PlayedIndexMap } from './board-state.ts';
 
 /**
  * Maximum puzzle index bit capacity per tier (128 bytes raw, ~172 chars Base64),

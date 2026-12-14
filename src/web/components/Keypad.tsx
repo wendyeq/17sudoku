@@ -1,11 +1,11 @@
-import { DIGITS } from '../../core/index.ts';
+import { DIGITS } from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
 import {
   getErrorCells,
   hasAnyNotes,
   type GameState,
   type InputMode,
-} from '../state/game-store.ts';
+} from '../state/board-state.ts';
 import { CheckIcon } from './Icons.tsx';
 import styles from './Keypad.module.css';
 

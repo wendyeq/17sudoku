@@ -1,11 +1,5 @@
-import {
-  DIFFICULTY_TIERS,
-  GRID_SIZE,
-  gridToString,
-  isTechniqueCode,
-  isValidPuzzleString,
-  parsePuzzle,
-} from '../../core/index.ts';
+import { DIFFICULTY_TIERS, GRID_SIZE } from '../../core/constants.ts';
+import { isTechniqueCode } from '../../core/pack-codec.ts';
 import type { DifficultyTier, Digit, PackEntry } from '../../core/types.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
@@ -23,7 +17,8 @@ import {
   type PlayedIndexMap,
   type PlayerStats,
   type PuzzleSource,
-} from './game-store.ts';
+} from './board-state.ts';
+import { gridToString, isValidPuzzleString, parsePuzzle } from './grid-utils.ts';
 import {
   createEmptyCycles,
   createEmptyPlayedProgress,
@@ -33,10 +28,7 @@ import {
   serializePlayedV2,
   type PlayedProgress,
 } from './played-bitset.ts';
-import {
-  normalizeDrillStats,
-  type DrillStats,
-} from './drill-store.ts';
+import { normalizeDrillStats, type DrillStats } from './drill-meta.ts';
 import {
   createEmptySolvedProgress,
   decodeSolvedProgress,
