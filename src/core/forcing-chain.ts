@@ -275,10 +275,10 @@ function probeAssumption(
           const c = cells[k]!;
           if ((origCand[c]! & bit) !== 0) {
             involvedCells.push(c);
-            const pb = placedBy[c]!;
-            if (pb >= 0) deps.add(pb);
             const el = eliminatorOf[c * 10 + digit]!;
+            const pb = placedBy[c]!;
             if (el >= 0) deps.add(el);
+            else if (pb >= 0) deps.add(pb);
           }
         }
         return {
@@ -366,10 +366,10 @@ function probeAssumption(
         const c = cells[k]!;
         if (c === targetCell) continue;
         if ((origCand[c]! & bit) !== 0) {
-          const pb = placedBy[c]!;
-          if (pb >= 0) deps.add(pb);
           const el = eliminatorOf[c * 10 + digit]!;
+          const pb = placedBy[c]!;
           if (el >= 0) deps.add(el);
+          else if (pb >= 0) deps.add(pb);
         }
       }
       return {

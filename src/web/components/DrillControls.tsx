@@ -153,9 +153,18 @@ export function DrillControls({
       {!isSolved && drill.wrongMessage ? (
         <section className={`${styles.banner} ${styles.bannerWrong}`} role="status" aria-live="polite">
           <div className={styles.bannerHead}>
-            <span className={styles.badgeWrong}>未击中关键格</span>
+            <span className={styles.badgeWrong}>假设未成立</span>
           </div>
           <p className={styles.wrongText}>{drill.wrongMessage}</p>
+        </section>
+      ) : null}
+
+      {!isSolved && drill.guideMessage ? (
+        <section className={`${styles.banner} ${styles.bannerGuide}`} role="status" aria-live="polite">
+          <div className={styles.bannerHead}>
+            <span className={styles.badgeHint}>请换双值格起点（不计失误）</span>
+          </div>
+          <p className={styles.wrongText}>{drill.guideMessage}</p>
         </section>
       ) : null}
 

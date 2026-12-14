@@ -5,6 +5,7 @@ import {
   ALL_CANDIDATES,
   DIGIT_BIT,
   PEERS,
+  POPCOUNT_512,
   UNITS,
   computePureLegalCandidates,
   extractDrillEndgame,
@@ -35,15 +36,36 @@ function assertChainTriggersContradiction(gridIn: Uint8Array, chain: Contradicti
   for (let i = 0; i < chain.steps.length; i++) {
     const step = chain.steps[i]!;
     expect(grid[step.cell]).toBe(0);
-    expect((cand[step.cell]! & DIGIT_BIT[step.digit]!) !== 0).toBe(true);
+    const bit = DIGIT_BIT[step.digit]!;
+    expect((cand[step.cell]! & bit) !== 0).toBe(true);
     for (const parentIdx of step.causedBy) {
       expect(parentIdx).toBeGreaterThanOrEqual(0);
       expect(parentIdx).toBeLessThan(i);
     }
 
+    // Strictly verify that every forced step genuinely satisfies Naked Single or Hidden Single
+    if (i === 0) {
+      expect(step.reason).toBe('assume');
+      expect(POPCOUNT_512[cand[step.cell]!]).toBe(2);
+    } else if (step.reason === 'naked-single') {
+      expect(POPCOUNT_512[cand[step.cell]!]).toBe(1);
+    } else {
+      expect(step.unitType).toBeDefined();
+      expect(step.unitIndex).toBeDefined();
+      const uOffset = step.unitType === 'row' ? 0 : step.unitType === 'col' ? 9 : 18;
+      const unitCells = UNITS[uOffset + step.unitIndex!]!;
+      let legalSlots = 0;
+      for (const c of unitCells) {
+        if (grid[c] === 0 && (cand[c]! & bit) !== 0) {
+          legalSlots++;
+        }
+      }
+      expect(legalSlots).toBe(1);
+    }
+
     grid[step.cell] = step.digit;
     cand[step.cell] = 0;
-    const clearBit = ~DIGIT_BIT[step.digit]!;
+    const clearBit = ~bit;
     for (const peer of PEERS[step.cell]!) {
       cand[peer]! &= clearBit;
     }

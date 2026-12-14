@@ -2,6 +2,7 @@ import {
   DIGIT_BIT,
   GRID_SIZE,
   PEERS,
+  POPCOUNT_512,
   cellLabel,
   extractDrillEndgame,
   findBoardConflicts,
@@ -133,6 +134,7 @@ export interface DrillState {
   readonly attempts: number;
   readonly wrongCell: number | null;
   readonly wrongMessage: string | null;
+  readonly guideMessage: string | null;
   readonly activeChain: ContradictionChain | null;
   readonly chainStepIndex: number;
   readonly usedHint: boolean;
@@ -184,6 +186,7 @@ export function createDrillState(
     attempts: 0,
     wrongCell: null,
     wrongMessage: null,
+    guideMessage: null,
     activeChain: null,
     chainStepIndex: 0,
     usedHint: false,
@@ -271,6 +274,7 @@ export function toggleDrillScratchMode(state: DrillState, force?: boolean): Dril
     notesMode: next ? false : state.notesMode,
     wrongCell: null,
     wrongMessage: null,
+    guideMessage: null,
   };
 }
 
@@ -378,6 +382,7 @@ export function submitDrillDigit(state: DrillState, cell: number, digit: Digit):
       selectedCell: cell,
       wrongCell: null,
       wrongMessage: null,
+      guideMessage: null,
     };
   }
 
@@ -393,44 +398,67 @@ export function submitDrillDigit(state: DrillState, cell: number, digit: Digit):
   }
 
   // Formal 1-step key falsification submission
-  if (digit === state.endgame.solution[cell]) {
-    const nextGrid = new Uint8Array(state.grid);
-    const nextNotes = new Uint16Array(state.notes);
-    nextGrid[cell] = digit;
-    nextNotes[cell] = 0;
-    clearPeerNotes(nextNotes, cell, digit);
-
-    const cellChain =
-      findContradictionChainForCell(state.endgame.grid, cell, {
-        initialCandidates: state.endgame.candidates,
-        minDepth: 1,
-        maxDepth: 6,
-      }) ?? state.endgame.chain;
-
+  if (digit !== state.endgame.solution[cell]) {
     return {
       ...state,
-      grid: nextGrid,
-      notes: nextNotes,
-      scratchMode: false,
-      scratchGrid: new Uint8Array(GRID_SIZE),
-      scratchOrder: [],
       selectedCell: cell,
-      status: 'solved',
-      wrongCell: null,
-      wrongMessage: null,
-      activeChain: cellChain,
-      chainStepIndex: cellChain.steps.length + 1,
-      solvedCell: cell,
-      solvedDigit: digit,
+      attempts: state.attempts + 1,
+      wrongCell: cell,
+      wrongMessage: `${cellLabel(cell)} ≠ ${digit}：试试假设这里填 ${digit}，沿强链心算 3–5 步找出矛盾。`,
+      guideMessage: null,
     };
   }
 
+  // Digit matches solution: must be a bivalue cell with its own short contradiction chain.
+  // Non-bivalue or unprovable cells give neutral guidance without penalizing `attempts`.
+  const candCount = POPCOUNT_512[state.endgame.candidates[cell]!]!;
+  if (candCount !== 2) {
+    return {
+      ...state,
+      selectedCell: cell,
+      wrongCell: null,
+      wrongMessage: null,
+      guideMessage: `${cellLabel(cell)} 有 ${candCount} 个候选数，并非双值格；道场请挑仅剩 2 个候选数的双值格做反证（可按 B 高亮）。`,
+    };
+  }
+
+  const cellChain = findContradictionChainForCell(state.endgame.grid, cell, {
+    initialCandidates: state.endgame.candidates,
+    minDepth: 1,
+    maxDepth: 8,
+  });
+  if (!cellChain || cellChain.provenDigit !== digit) {
+    return {
+      ...state,
+      selectedCell: cell,
+      wrongCell: null,
+      wrongMessage: null,
+      guideMessage: `${cellLabel(cell)} 当前暂无 8 步内强链可直接证伪；请换一个连锁更强的双值格（或按 H 查看示范链）。`,
+    };
+  }
+
+  const nextGrid = new Uint8Array(state.grid);
+  const nextNotes = new Uint16Array(state.notes);
+  nextGrid[cell] = digit;
+  nextNotes[cell] = 0;
+  clearPeerNotes(nextNotes, cell, digit);
+
   return {
     ...state,
+    grid: nextGrid,
+    notes: nextNotes,
+    scratchMode: false,
+    scratchGrid: new Uint8Array(GRID_SIZE),
+    scratchOrder: [],
     selectedCell: cell,
-    attempts: state.attempts + 1,
-    wrongCell: cell,
-    wrongMessage: `${cellLabel(cell)} ≠ ${digit}：试试假设这里填 ${digit}，沿强链心算 3–5 步找出矛盾。`,
+    status: 'solved',
+    wrongCell: null,
+    wrongMessage: null,
+    guideMessage: null,
+    activeChain: cellChain,
+    chainStepIndex: cellChain.steps.length + 1,
+    solvedCell: cell,
+    solvedDigit: digit,
   };
 }
 
@@ -467,6 +495,7 @@ export function requestDrillHint(state: DrillState): DrillState {
     selectedCell: chain.startCell,
     wrongCell: null,
     wrongMessage: null,
+    guideMessage: null,
   };
 }
 
@@ -509,6 +538,7 @@ export function applyDrillHintSolution(state: DrillState): DrillState {
     status: 'solved',
     wrongCell: null,
     wrongMessage: null,
+    guideMessage: null,
     activeChain: chain,
     chainStepIndex: chain.steps.length + 1,
     usedHint: true,

@@ -25,6 +25,11 @@
   background: var(--error-bg);
 }
 
+.bannerGuide {
+  border-color: var(--chain-step-ring);
+  background: var(--chain-step-bg);
+}
+
 .bannerHead {
   display: flex;
   align-items: center;

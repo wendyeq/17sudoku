@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { POPCOUNT_512, extractDrillEndgame } from '../src/core/index.ts';
+import {
+  POPCOUNT_512,
+  extractDrillEndgame,
+  findBoardConflicts,
+  findContradictionChainForCell,
+} from '../src/core/index.ts';
 import type { Digit, PackEntry } from '../src/core/types.ts';
 import { SYNC_KEYS } from '../src/extension/chrome-storage.ts';
+import { buildHintHighlights } from '../src/web/state/hint-highlights.ts';
 import {
   applyDrillHintSolution,
   clearDrillScratch,
@@ -231,5 +237,102 @@ describe('drill store & chain-first hints', () => {
     expect(applied.grid[startCell]).toBe(provenDigit);
     expect(applied.hintsUsed).toBe(1);
     expect(applied.activeHint).toBeNull();
+  });
+
+  it('rejects non-bivalue and unprovable cells without penalizing attempts or mismatching replay chains', () => {
+    const entries50 = loadPackEntries('hard.txt', 50);
+    const picked = pickNextDrillEndgame(entries50, 'short', 0)!;
+    let drill = createDrillState(picked.endgame, 'short', picked.puzzleIndex);
+
+    // 1. Find a non-bivalue empty cell (3+ candidates) and submit its true solution digit
+    const multiCandCell = picked.endgame.grid.findIndex(
+      (v, idx) => v === 0 && POPCOUNT_512[picked.endgame.candidates[idx]!]! >= 3,
+    );
+    expect(multiCandCell).toBeGreaterThanOrEqual(0);
+    const trueMultiDigit = picked.endgame.solution[multiCandCell]! as Digit;
+
+    drill = submitDrillDigit(drill, multiCandCell, trueMultiDigit);
+    expect(drill.status).toBe('playing');
+    expect(drill.attempts).toBe(0);
+    expect(drill.wrongMessage).toBeNull();
+    expect(drill.guideMessage).toBeTruthy();
+    expect(drill.activeChain).toBeNull();
+    expect(drill.grid[multiCandCell]).toBe(0);
+
+    // 2. Find a bivalue cell with no <=8-step short contradiction chain (if any across first 50)
+    let foundUnprovableBivalue = false;
+    for (let i = 0; i < entries50.length && !foundUnprovableBivalue; i++) {
+      const eg = extractDrillEndgame(entries50[i]!.puzzle, 'short');
+      if (!eg) continue;
+      for (const bCell of eg.bivalueCells) {
+        const ownChain = findContradictionChainForCell(eg.grid, bCell, {
+          initialCandidates: eg.candidates,
+          minDepth: 1,
+          maxDepth: 8,
+        });
+        if (!ownChain) {
+          let d = createDrillState(eg, 'short', i);
+          d = submitDrillDigit(d, bCell, eg.solution[bCell]! as Digit);
+          expect(d.status).toBe('playing');
+          expect(d.attempts).toBe(0);
+          expect(d.wrongMessage).toBeNull();
+          expect(d.guideMessage).toBeTruthy();
+          expect(d.activeChain).toBeNull();
+          foundUnprovableBivalue = true;
+          break;
+        }
+      }
+    }
+    expect(foundUnprovableBivalue).toBe(true);
+
+    // 3. Submitting a provable bivalue cell solves AND its replay chain matches that exact cell
+    const { startCell, provenDigit } = picked.endgame.chain;
+    const solved = submitDrillDigit(drill, startCell, provenDigit);
+    expect(solved.status).toBe('solved');
+    expect(solved.activeChain).not.toBeNull();
+    expect(solved.activeChain!.startCell).toBe(startCell);
+    expect(solved.activeChain!.provenDigit).toBe(provenDigit);
+  });
+
+  it('retracts all hypothetical digits on the conclusion frame with zero board conflicts across 50 hard puzzles', () => {
+    const entries50 = loadPackEntries('hard.txt', 50);
+    let checked = 0;
+
+    for (const entry of entries50) {
+      const eg = extractDrillEndgame(entry.puzzle, 'short');
+      if (!eg) continue;
+      checked++;
+      const { chain } = eg;
+
+      // Conclusion frame: ONLY the proven placement shows; zero hypothetical digits or contradiction alerts
+      const conclusion = buildHintHighlights(null, {
+        chain,
+        stepIndex: chain.steps.length + 1,
+      });
+      expect(conclusion.chainAssumeMap.size).toBe(0);
+      expect(conclusion.chainStepMap.size).toBe(0);
+      expect(conclusion.alertCells.size).toBe(0);
+      expect(conclusion.placementMap.size).toBe(1);
+      expect(conclusion.placementMap.get(chain.startCell)).toBe(chain.provenDigit);
+
+      // Verify zero duplicate-digit conflicts when overlaying conclusion frame on the board
+      const displayGrid = new Uint8Array(eg.grid);
+      for (const [cell, digit] of conclusion.placementMap) {
+        displayGrid[cell] = digit;
+      }
+      expect(findBoardConflicts(displayGrid)).toEqual([]);
+
+      // Contradiction frame: shows assumed digit + deduced steps + contradiction cells, NO green conclusion
+      const contraFrame = buildHintHighlights(null, {
+        chain,
+        stepIndex: chain.steps.length,
+      });
+      expect(contraFrame.placementMap.size).toBe(0);
+      expect(contraFrame.chainAssumeMap.get(chain.startCell)).toBe(chain.assumedDigit);
+      expect(contraFrame.chainStepMap.size).toBe(chain.depth);
+      expect(contraFrame.alertCells.size).toBeGreaterThan(0);
+    }
+
+    expect(checked).toBeGreaterThanOrEqual(30);
   });
 });
