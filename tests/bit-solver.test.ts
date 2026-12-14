@@ -132,4 +132,63 @@ describe('bit-solver', () => {
     expect(gridToString(parsed)).toBe(EASY_PUZZLE);
     expect(isValidSolution(EASY_PUZZLE)).toBe(false);
   });
+
+  it('keeps returned solution buffers isolated across consecutive calls and solves hardest 17-clue/G puzzles', () => {
+    const first = solveBitmask(EASY_PUZZLE, 2);
+    expect(first.status).toBe('unique');
+    const snapshot = new Uint8Array(first.solution!);
+
+    // Subsequent solve reuses shared workspace internally and must NOT mutate `first.solution`
+    const second = solveBitmask(PUZZLE_17_LINE1, 2);
+    expect(second.status).toBe('unique');
+    expect(first.solution).toEqual(snapshot);
+    expect(gridToString(first.solution!)).toBe(EASY_SOLUTION);
+
+    // Already-solved board respects limit=1 ('found') vs limit=2 ('unique')
+    const solved1 = solveBitmask(EASY_SOLUTION, 1);
+    expect(solved1.status).toBe('found');
+    expect(solved1.solutionCount).toBe(1);
+    expect(solved1.solutionString).toBe(EASY_SOLUTION);
+
+    // Hardest known puzzles (Inkala 2012, Easter Monster, Platinum Blonde, GUESS 17-clue)
+    const hardPuzzles = [
+      '800000000003600000070090200050007000000045700000100030001000068008500010090000400',
+      '000000000000003085001020000000507000004000100090000000500000073002010000000040009',
+      '000801000000000043500000000000070800000000100020030000600000075003400000000200600',
+      '000000012400090000000000050070200000600000400000108000018000000000030700502000000',
+    ];
+    for (const p of hardPuzzles) {
+      const res = solveBitmask(p, 2);
+      expect(res.status).toBe('unique');
+      expect(res.solutionCount).toBe(1);
+      expect(isValidSolution(res.solutionString!)).toBe(true);
+      for (let i = 0; i < 81; i++) {
+        if (p[i] !== '0') expect(res.solutionString![i]).toBe(p[i]);
+      }
+    }
+
+    // Unit-missing-digit contradiction (every empty cell still has >=2 candidates, yet R1 has no slot for 9)
+    const unitDeadEnd = new Uint8Array(81);
+    unitDeadEnd[0] = 1;
+    unitDeadEnd[1] = 2;
+    unitDeadEnd[2] = 3;
+    unitDeadEnd[3] = 4;
+    unitDeadEnd[4] = 5;
+    unitDeadEnd[5] = 6;
+    unitDeadEnd[1 * 9 + 6] = 9;
+    const deadRes = solveBitmask(unitDeadEnd, 2);
+    expect(deadRes.status).toBe('none');
+    expect(deadRes.solutionCount).toBe(0);
+    expect(deadRes.solution).toBeNull();
+    expect(deadRes.solutionString).toBeNull();
+
+    // Invalid digit check precedes initial conflict check (matches original precedence)
+    const conflictAndBadDigit = new Uint8Array(81);
+    conflictAndBadDigit[0] = 1;
+    conflictAndBadDigit[1] = 1;
+    conflictAndBadDigit[50] = 12;
+    const errRes = solveBitmask(conflictAndBadDigit, 2);
+    expect(errRes.status).toBe('invalid');
+    expect(errRes.error).toBe('Invalid digit 12 at cell 50');
+  });
 });
