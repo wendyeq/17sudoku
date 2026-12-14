@@ -187,7 +187,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| `1.1.0` | 2026-12-14 | **Bivalue Forcing-Chain & Contradiction Dojo (`反证道场`)**: added a bivalue forcing-chain contradiction engine (`src/core/forcing-chain.ts`) with step-by-step chain-first main-board hints (retracting hypothetical digits cleanly on conclusion frames) and a dedicated 3-tier **Contradiction Dojo** training mode (`入门短链` 2–3 steps, `进阶短链` 4–5 steps, `极限 17` bivalue-only endgames) with first-try & streak stats; upgraded the auto-fill button to toggle between **一键候选** and **清空候选** in one tap (with full Undo/Redo); improved clipboard copy/paste backup reliability inside dialogs/iOS and PWA standalone shell startup. | Submitted |
+| `1.1.0` | 2026-12-14 | **Bivalue Forcing-Chain & Contradiction Dojo (`反证道场`)**: added a bivalue forcing-chain contradiction engine (`src/core/forcing-chain.ts`) with step-by-step chain-first main-board hints (retracting hypothetical digits cleanly on conclusion frames) and a dedicated 3-tier **Contradiction Dojo** training mode (`入门短链` 2–3 steps, `进阶短链` 4–5 steps, `极限 17` bivalue-only endgames) with first-try & streak stats; upgraded the auto-fill button to toggle between **一键候选** and **清空候选** in one tap (with full Undo/Redo); improved clipboard copy/paste backup reliability inside dialogs/iOS and PWA standalone shell startup. | Released |
 | `1.0.1` | 2026-12-13 | 3-tier victory celebrations (board wave ripple, theme-aware confetti & gold 17-clue foil, honor overlay with streak flip & multi-achievement chips, dismissible board review panel); mid-game unit/digit completion pulses; pause-screen 17-clue lore & L3–L10 bookmarks; Daily Challenge issue numbering, interactive check-in calendar with 17-day / full-month stamps & 3 brand milestone cards; independent 17-clue solved bitset (`solved:v1`) with "17 提示殿堂" progress bar; wrong-entry hint pre-check, daily win deduplication, `M`/`P`/`Enter` shortcuts, and Settings version footer. | Released |
 | `1.0.0` | 2026-12-13 | Initial Chrome Side Panel release: 4,000 offline curated & 17-clue puzzles, daily challenge with streaks, dual input modes, step-by-step logical hints, Auto/Eye-Care/Dark/Light themes, Chrome Sync for preferences/stats/played bitset, and lossless JSON progress backup. | Released |
 
@@ -206,27 +206,27 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 
 ---
 
-## Pre-Publish Checklist
+## Agent Release Checklist (Automated Publishing Rules)
 
-### Manifest & Build Package
-- [x] `manifest_version` is `3` (no MV2 APIs anywhere)
-- [x] `manifest.json` `name` matches `CHROMEWEBSTORE.md` (`17 Sudoku · 纯逻辑数独`, ≤ 75 chars)
-- [x] `manifest.json` `description` is specific and ≤ 132 chars
-- [x] `permissions` strictly limited to `["storage", "sidePanel"]` (no `host_permissions`, no `tabs`, no `content_scripts`)
-- [x] `action` omits `default_popup`; clicking toolbar icon opens Side Panel directly
-- [x] All 3 PNG icons (`16×16`, `48×48`, `128×128`) exist with verified matching IHDR dimensions
-- [x] Zero inline `<script>` tags or inline event handlers in `sidepanel.html`
-- [x] Zero remote scripts, zero `eval()`, zero source maps in `dist-ext/`
-- [x] All 4 offline puzzle packs (4,000 puzzles) verified with matching SHA-256 digests
-- [x] Unpacked extension total size `< 1 MB`
-- [x] Release ZIP generated cleanly via `npm run zip:ext` with a single `manifest.json` at archive root (`packs/pack-index.json` for puzzle index) and excluding `.git/`, `node_modules/`, `.env`, `CHROMEWEBSTORE.md`, `.DS_Store`, `*.map`
+> This project is published automatically by AI agents via `.cws.json` and Chrome Web Store API v2 (`cws-publish.mjs`). Do not treat this file as a manual human checkbox list; follow the invariants below on every release.
 
-### Store Dashboard & Assets (Complete Before Clicking "Submit")
-- [x] Generate & visually verify 5 store screenshots (`1280×800`, 24-bit RGB PNG) in `store-assets/`
-- [x] Generate & visually verify Small Promo Tile (`440×280`) & Marquee Promo Tile (`1400×560`) + CWS safe-padded `store-icon-128.png`
-- [x] Prepare static bilingual Privacy Policy page (`public/privacy.html` → `https://wendyeq.github.io/17sudoku/privacy.html`)
-- [x] Push latest changes to `main` and confirm `https://wendyeq.github.io/17sudoku/privacy.html` returns HTTP 200
-- [ ] Upload `17sudoku-ext-v1.1.0.zip` (or update via API v2) and optionally refresh screenshots in `store-assets/` on Chrome Web Store Dashboard
-- [ ] Fill Publisher Name, monitored Contact Email, Homepage URL (`https://wendyeq.github.io/17sudoku/`), Support URL, and Privacy Policy URL (`https://wendyeq.github.io/17sudoku/privacy.html`)
-- [ ] Copy-paste the plain-language `storage` and `sidePanel` justifications into the CWS Permissions tab
-- [ ] Manually test the unpacked `dist-ext/` build in Chrome (`chrome://extensions` → Load unpacked) across Light/Dark/Eye-Care themes, daily challenge, hints, reload persistence, and zero console errors
+### 1. Pre-Flight & Version Sync
+- **Check live store state first**: run `cws-publish.mjs status` (`:fetchStatus` on `hjabpfocmjbkmaemjnlkngmpmokmncpi`). Do not upload over a `PENDING_REVIEW` submission unless the user confirms `cancel` first.
+- **Bump version strictly higher** than `publishedItemRevisionStatus` across all three files in sync: `package.json`, `package-lock.json`, and `src/extension/manifest.json` (`scripts/verify-ext.ts` enforces `manifest.version === package.json.version`).
+- **Update release records**: add the new row & release notes in `CHROMEWEBSTORE.md` (`## Version History`), and sync `README.md` if user-facing features changed.
+
+### 2. Local Build & Verification Gates
+- Run `npm run typecheck && npm test` (must pass with zero skipped/failing tests).
+- Run `npm run build:ext && npm run verify:ext && npm run zip:ext` (enforces MV3 compliance, `["storage", "sidePanel"]`-only permissions, PNG IHDR dimensions, zero inline scripts/remote URLs, 4,000-puzzle SHA-256 integrity, `< 1 MB` unpacked size, and clean zip root).
+- Run `cws-publish.mjs preflight <zip>` and confirm `Result: PASS`.
+
+### 3. API v2 Upload & Known Boundaries
+- Submit via `cws-publish.mjs release <zip>`, then confirm `:fetchStatus` reports `PENDING_REVIEW` (and `PUBLISHED` once approved).
+- **What API v2 does NOT update** (must be surfaced explicitly to the user if touched):
+  - **Store listing text, release notes, and `store-assets/` screenshots**: API v2 only uploads the extension `.zip`. If major UI changed, re-run `npm run build:ext && npx tsx scripts/generate-store-assets.ts` and notify the user to refresh assets/copy in Chrome Developer Dashboard.
+  - **New manifest permissions**: never silently add permissions beyond `["storage", "sidePanel"]` (`host_permissions`, `tabs`, `content_scripts`). Adding permissions requires updating `CHROMEWEBSTORE.md` justifications, `public/privacy.html`, and manual Dashboard Privacy/Permissions review.
+  - **Offline & privacy invariants**: keep zero external network requests, zero third-party analytics, and ensure any new `chrome.storage.sync` keys stay documented in `public/privacy.html` and `CHROMEWEBSTORE.md`.
+
+### 4. Git & Tag Hygiene
+- `*.zip` and `dist-ext/` are gitignored in `.gitignore`—never force-commit build zips or `store-assets/.raw-ui/`.
+- Commit version & doc updates to `main`, create annotated tag `v<version>`, and push both `main` and the tag (`deploy-pages.yml` deploys the web app and `privacy.html` on `main` push).
