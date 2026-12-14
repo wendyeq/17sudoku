@@ -2,6 +2,7 @@ import { DIGITS } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
 import {
   getErrorCells,
+  hasAnyNotes,
   type GameState,
   type InputMode,
 } from '../state/game-store.ts';
@@ -15,7 +16,7 @@ export interface KeypadProps {
   readonly onRedo: () => void;
   readonly onErase: () => void;
   readonly onToggleNotes: () => void;
-  readonly onFillNotes: () => void;
+  readonly onToggleAllNotes: () => void;
   readonly onStepHint: () => void;
   readonly onPlacementHint: () => void;
   readonly onChangeInputMode: (mode: InputMode) => void;
@@ -28,12 +29,13 @@ export function Keypad({
   onRedo,
   onErase,
   onToggleNotes,
-  onFillNotes,
+  onToggleAllNotes,
   onStepHint,
   onPlacementHint,
   onChangeInputMode,
 }: KeypadProps) {
   const disabled = game.status !== 'playing' || game.isPaused;
+  const hasNotes = hasAnyNotes(game.notes);
   const placed = new Uint8Array(10);
   for (let i = 0; i < game.grid.length; i++) {
     const v = game.grid[i]!;
@@ -145,12 +147,12 @@ export function Keypad({
         </button>
         <button
           type="button"
-          className={styles.toolBtn}
-          onClick={onFillNotes}
+          className={`${styles.toolBtn} ${hasNotes ? styles.clearNotesBtn : ''}`}
+          onClick={onToggleAllNotes}
           disabled={disabled}
-          title="为所有空格一键填满合法候选数"
+          title={hasNotes ? '清空盘面全部候选数' : '为所有空格一键填满合法候选数'}
         >
-          一键候选
+          {hasNotes ? '清空候选' : '一键候选'}
         </button>
         <button
           type="button"

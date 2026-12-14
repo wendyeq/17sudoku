@@ -167,6 +167,17 @@
   cursor: not-allowed;
 }
 
+.clearNotesBtn {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-muted);
+  color: var(--text-primary);
+}
+
+.clearNotesBtn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+}
+
 .hintBtn {
   border-color: var(--accent-soft);
   background: var(--accent-soft);

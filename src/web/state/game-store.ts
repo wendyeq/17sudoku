@@ -444,6 +444,13 @@ export function toggleNote(state: GameState, cell: number, digit: Digit): GameSt
   };
 }
 
+export function hasAnyNotes(notes: Uint16Array): boolean {
+  for (let i = 0; i < notes.length; i++) {
+    if (notes[i] !== 0) return true;
+  }
+  return false;
+}
+
 export function fillLegalNotes(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
   const legal = computeLegalCandidates(state.grid);
@@ -463,6 +470,23 @@ export function fillLegalNotes(state: GameState): GameState {
     undoStack: [...state.undoStack, snapshot],
     redoStack: [],
   };
+}
+
+export function clearAllNotes(state: GameState): GameState {
+  if (state.status !== 'playing' || state.isPaused) return state;
+  if (!hasAnyNotes(state.notes)) return state;
+
+  const snapshot = captureSnapshot(state);
+  return {
+    ...state,
+    notes: new Uint16Array(GRID_SIZE),
+    undoStack: [...state.undoStack, snapshot],
+    redoStack: [],
+  };
+}
+
+export function toggleAllNotes(state: GameState): GameState {
+  return hasAnyNotes(state.notes) ? clearAllNotes(state) : fillLegalNotes(state);
 }
 
 /**

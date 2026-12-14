@@ -14,6 +14,7 @@ import {
   applySolutionFallbackHint,
   arePlayerStatsEqual,
   areSettingsEqual,
+  clearAllNotes,
   computeDailyStreaks,
   computeSolution,
   createEmptyPlayerStats,
@@ -22,6 +23,7 @@ import {
   fillLegalNotes,
   getErrorCells,
   getRemainingDigitCounts,
+  hasAnyNotes,
   isThemeMode,
   normalizePlayerStats,
   parseGameSettings,
@@ -38,6 +40,7 @@ import {
   setInputMode,
   tapCell,
   tickTimer,
+  toggleAllNotes,
   toggleNote,
   toggleNotesMode,
   undo,
@@ -159,6 +162,42 @@ describe('game-store', () => {
     // Undo restores previous notes cleanly
     const beforeFill = undo(state);
     expect(beforeFill.notes[3]).toBe(DIGIT_BIT[6]);
+  });
+
+  it('toggles all candidates in one click: fills when empty, clears all when any note exists, and supports Undo/Redo', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    expect(hasAnyNotes(state.notes)).toBe(false);
+
+    // First click fills all legal candidates
+    state = toggleAllNotes(state);
+    expect(hasAnyNotes(state.notes)).toBe(true);
+    expect(state.undoStack.length).toBe(1);
+
+    // Even after placing digits and manually eliminating a candidate, one click clears all notes directly
+    state = placeDigit(state, 2, 4);
+    state = toggleNote(state, 3, 6);
+    expect(hasAnyNotes(state.notes)).toBe(true);
+
+    const beforeClear = state;
+    state = toggleAllNotes(state);
+    expect(hasAnyNotes(state.notes)).toBe(false);
+    expect(state.notes.every((mask) => mask === 0)).toBe(true);
+
+    // Undo restores the exact notes before clearing; Redo clears again
+    const restored = undo(state);
+    expect(Array.from(restored.notes)).toEqual(Array.from(beforeClear.notes));
+    const clearedAgain = redo(restored);
+    expect(hasAnyNotes(clearedAgain.notes)).toBe(false);
+
+    // clearAllNotes on already-empty notes is a no-op
+    const noop = clearAllNotes(clearedAgain);
+    expect(noop).toBe(clearedAgain);
+
+    // Partial manual notes also clear directly in one click
+    let partial = toggleNote(clearedAgain, 3, 6);
+    expect(hasAnyNotes(partial.notes)).toBe(true);
+    partial = toggleAllNotes(partial);
+    expect(hasAnyNotes(partial.notes)).toBe(false);
   });
 
   it('supports full Undo / Redo across place, erase, notes, fillLegalNotes, and hints', () => {

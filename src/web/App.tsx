@@ -17,7 +17,6 @@ import {
   createGameState,
   dismissHint,
   eraseCell,
-  fillLegalNotes,
   mergePlayerStats,
   normalizePlayerStats,
   parseGameSettings,
@@ -35,6 +34,7 @@ import {
   setSelectedCell,
   tapCell,
   tickTimer,
+  toggleAllNotes,
   toggleNotesMode,
   undo,
   type ActiveHint,
@@ -1198,8 +1198,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 onToggleNotes={() =>
                   setGame((prev) => (prev ? toggleNotesMode(prev) : prev))
                 }
-                onFillNotes={() =>
-                  setGame((prev) => (prev ? fillLegalNotes(prev) : prev))
+                onToggleAllNotes={() =>
+                  setGame((prev) => (prev ? toggleAllNotes(prev) : prev))
                 }
                 onStepHint={() =>
                   setGame((prev) => (prev ? requestStepHint(prev) : prev))
