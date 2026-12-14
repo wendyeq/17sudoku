@@ -1,5 +1,8 @@
 import { TECHNIQUE_INFO, cellLabel } from '../../core/index.ts';
 import type {
+  ChainContradiction,
+  ChainInferenceStep,
+  ContradictionChain,
   DifficultyTier,
   EliminationAction,
   SolveStep,
@@ -137,4 +140,45 @@ export function formatStepTitle(step: SolveStep): string {
   const meta = TECHNIQUE_INFO[step.technique];
   const loc = TECHNIQUE_LABELS[step.technique];
   return `L${meta.level} · ${loc.zh} (${loc.en})`;
+}
+
+export function formatChainStepZh(step: ChainInferenceStep, index: number): string {
+  const pos = cellLabel(step.cell);
+  if (step.reason === 'assume' || index === 0) {
+    return `假设 ${pos} = ${step.digit}`;
+  }
+  if (step.reason === 'naked-single') {
+    return `推演 ${index}：${pos} 仅剩唯一候选 ${step.digit}`;
+  }
+  const unit = formatUnitZh(step.unitType, step.unitIndex);
+  return `推演 ${index}：${unit}中只有 ${pos} 能放 ${step.digit}`;
+}
+
+export function formatChainContradictionZh(contra: ChainContradiction): string {
+  if (contra.kind === 'empty-cell' && contra.cell !== undefined) {
+    return `矛盾：${cellLabel(contra.cell)} 候选数被排空（0 候选）`;
+  }
+  const unit = formatUnitZh(contra.unitType, contra.unitIndex);
+  if (unit && contra.digit !== undefined) {
+    return `矛盾：${unit}已无处放置数字 ${contra.digit}`;
+  }
+  return '矛盾：盘面出现逻辑冲突';
+}
+
+export function formatChainConclusionZh(chain: ContradictionChain): string {
+  return `证伪假设 ${cellLabel(chain.startCell)} = ${chain.assumedDigit}，故 ${cellLabel(chain.startCell)} 必填 ${chain.provenDigit}。`;
+}
+
+export function formatChainStepNarrativeZh(chain: ContradictionChain, stepIndex: number): string {
+  if (stepIndex <= 0) {
+    const [a, b] = chain.startCandidates;
+    return `起点双值格 ${cellLabel(chain.startCell)} 仅剩 {${a}, ${b}}：先假设 ${cellLabel(chain.startCell)} = ${chain.assumedDigit} 成立。`;
+  }
+  if (stepIndex < chain.steps.length) {
+    return formatChainStepZh(chain.steps[stepIndex]!, stepIndex);
+  }
+  if (stepIndex === chain.steps.length) {
+    return formatChainContradictionZh(chain.contradiction);
+  }
+  return `${formatChainContradictionZh(chain.contradiction)} → ${formatChainConclusionZh(chain)}`;
 }

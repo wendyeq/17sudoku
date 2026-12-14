@@ -146,6 +146,10 @@
   border: 1px solid var(--border-subtle);
 }
 
+.tierTabs3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .tierTab {
   height: 30px;
   padding: 0 4px;

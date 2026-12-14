@@ -140,3 +140,68 @@
   background: var(--bg-surface);
   color: var(--text-secondary);
 }
+
+.ghostBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.chainPills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.chainPill {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-muted);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.chainPill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.chainPillAssume {
+  background: var(--chain-assume-bg);
+  border-color: var(--chain-assume-ring);
+  color: var(--chain-assume-text);
+}
+
+.chainPillStep {
+  background: var(--chain-step-bg);
+  border-color: var(--chain-step-ring);
+  color: var(--chain-step-text);
+}
+
+.chainPillContra {
+  background: var(--error-bg);
+  border-color: var(--error-ring);
+  color: var(--error-text);
+}
+
+.chainPillConclusion {
+  background: var(--hint-place-bg);
+  border-color: var(--hint-place-ring);
+  color: var(--hint-place-text);
+}
+
+.chainPillActive {
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+
+.chainArrow {
+  font-size: 10px;
+  color: var(--text-muted);
+  user-select: none;
+}

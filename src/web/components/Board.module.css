@@ -64,6 +64,90 @@
   background: var(--cell-peer-bg);
 }
 
+.bivalue {
+  background: var(--bivalue-bg);
+}
+
+.bivalueDot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bivalue-dot);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.scratchCell {
+  background: var(--scratch-bg);
+  z-index: 2;
+}
+
+.scratchDigit {
+  font-size: clamp(15px, 6.2cqi, 26px);
+  line-height: 1;
+  font-weight: 700;
+  color: var(--scratch-text);
+}
+
+.stepBadge {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 3px;
+  font-size: 8.5px;
+  line-height: 12px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+.scratchBadge {
+  background: var(--scratch-badge-bg);
+  color: #ffffff;
+}
+
+.chainAssume {
+  background: var(--chain-assume-bg);
+  box-shadow: inset 0 0 0 2px var(--chain-assume-ring);
+  z-index: 4;
+}
+
+.chainAssumeDigit {
+  font-size: clamp(15px, 6.2cqi, 26px);
+  line-height: 1;
+  font-weight: 800;
+  color: var(--chain-assume-text);
+}
+
+.chainAssumeBadge {
+  background: var(--chain-assume-ring);
+  color: #ffffff;
+}
+
+.chainStep {
+  background: var(--chain-step-bg);
+  box-shadow: inset 0 0 0 2px var(--chain-step-ring);
+  z-index: 4;
+}
+
+.chainStepDigit {
+  font-size: clamp(15px, 6.2cqi, 26px);
+  line-height: 1;
+  font-weight: 800;
+  color: var(--chain-step-text);
+}
+
+.chainStepBadge {
+  background: var(--chain-step-ring);
+  color: #ffffff;
+}
+
 .unitPulse {
   z-index: 1;
 }
@@ -130,8 +214,8 @@
   color: var(--cell-same-user-text);
 }
 
-.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell) .givenDigit,
-.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell) .userDigit {
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .givenDigit,
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .userDigit {
   font-weight: 800;
   color: var(--cell-selected-text);
 }
@@ -172,7 +256,7 @@
   color: var(--cell-note-text);
 }
 
-.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell) .noteDigit {
+.selected:not(.error):not(.hintFocus):not(.hintPlace):not(.hintElimCell):not(.chainAssume):not(.chainStep) .noteDigit {
   color: var(--cell-selected-note-text);
 }
 

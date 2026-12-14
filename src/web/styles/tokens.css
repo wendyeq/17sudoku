@@ -75,6 +75,18 @@
   --hint-elim-bg: light-dark(#f5d6d6, #3f1822);
   --hint-elim-text: light-dark(#a52828, #fda4af);
 
+  --bivalue-bg: light-dark(rgba(39, 110, 87, 0.08), rgba(91, 164, 255, 0.1));
+  --bivalue-dot: light-dark(#276e57, #60a5fa);
+  --chain-assume-bg: light-dark(#dbeafe, #172e52);
+  --chain-assume-ring: light-dark(#2563eb, #60a5fa);
+  --chain-assume-text: light-dark(#1d4ed8, #93c5fd);
+  --chain-step-bg: light-dark(#fef3c7, #3e2b0d);
+  --chain-step-ring: light-dark(#d97706, #f59e0b);
+  --chain-step-text: light-dark(#92400e, #fcd34d);
+  --scratch-bg: light-dark(#e0ecff, #172a4a);
+  --scratch-text: light-dark(#1d4ed8, #93c5fd);
+  --scratch-badge-bg: light-dark(#2563eb, #3b82f6);
+
   --error-bg: light-dark(#f6d5d2, #45181e);
   --error-text: light-dark(#a82520, #fca5a5);
   --error-ring: light-dark(#c6362f, #f87171);
@@ -176,6 +188,18 @@
   --hint-place-text: #15803d;
   --hint-elim-bg: #ffe4e6;
   --hint-elim-text: #be123c;
+
+  --bivalue-bg: rgba(29, 95, 209, 0.07);
+  --bivalue-dot: #1d5fd1;
+  --chain-assume-bg: #dbeafe;
+  --chain-assume-ring: #2563eb;
+  --chain-assume-text: #1d4ed8;
+  --chain-step-bg: #fef3c7;
+  --chain-step-ring: #d97706;
+  --chain-step-text: #92400e;
+  --scratch-bg: #e0ecff;
+  --scratch-text: #1d4ed8;
+  --scratch-badge-bg: #2563eb;
 
   --error-bg: #fee2e2;
   --error-text: #c81e1e;

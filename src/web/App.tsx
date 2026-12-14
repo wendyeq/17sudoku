@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COL_OF, ROW_OF } from '../core/index.ts';
-import type { DifficultyTier, Digit, PackManifest } from '../core/types.ts';
+import type { DifficultyTier, Digit, DrillLevel, PackManifest } from '../core/types.ts';
 import {
   buildDailyEntry,
   getLocalDateKey,
@@ -26,12 +26,16 @@ import {
   redo,
   requestPlacementHint,
   requestStepHint,
+  resolveHighlightBivalue,
+  resolveHintStyle,
   resolveTheme,
   restartGame,
+  setActiveChainStep,
   setErrorMode,
   setInputMode,
   setPaused,
   setSelectedCell,
+  stepActiveChainHint,
   tapCell,
   tickTimer,
   toggleAllNotes,
@@ -41,22 +45,51 @@ import {
   type ErrorCheckMode,
   type GameSettings,
   type GameState,
+  type HintStyle,
   type InputMode,
   type PlayerStats,
   type ResolvedTheme,
   type ThemeMode,
 } from './state/game-store.ts';
 import {
+  DRILL_LEVEL_META,
+  applyDrillHintSolution,
+  clearDrillScratch,
+  createDrillState,
+  createEmptyDrillStats,
+  dismissDrillHint,
+  eraseDrillCell,
+  getDrillConflictCells,
+  pickNextDrillEndgame,
+  pressDrillDigit,
+  recordDrillSolve,
+  requestDrillHint,
+  setDrillChainStep,
+  setDrillInputMode,
+  setDrillSelectedCell,
+  stepDrillChain,
+  tapDrillCell,
+  toggleDrillAllNotes,
+  toggleDrillHighlightBivalue,
+  toggleDrillNotesMode,
+  toggleDrillScratchMode,
+  undoDrillScratch,
+  type DrillState,
+  type DrillStats,
+} from './state/drill-store.ts';
+import {
   KEY_PLAYED_V2,
   KEY_SETTINGS,
   KEY_SOLVED_V1,
   KEY_STATS,
+  loadDrillStats,
   loadGameState,
   loadPlayedProgress,
   loadSettings,
   loadSolvedProgress,
   loadStats,
   resetSolvedProgress,
+  saveDrillStats,
   saveGameState,
   saveMergedStats,
   savePlayedProgress,
@@ -88,6 +121,7 @@ import {
 } from './state/solved-bitset.ts';
 import { getWebStorage } from './storage/adapter.ts';
 import { Board } from './components/Board.tsx';
+import { DrillControls } from './components/DrillControls.tsx';
 import { Header } from './components/Header.tsx';
 import { HintBanner } from './components/HintBanner.tsx';
 import { Keypad } from './components/Keypad.tsx';
@@ -128,13 +162,51 @@ function readSystemPrefersDark(): boolean {
 }
 
 type OpenDialog = null | 'stats' | 'settings';
+type ViewMode = 'game' | 'drill';
 
 function isApplicableHint(hint: ActiveHint | null): boolean {
   if (!hint) return false;
   return (
     (hint.mode === 'step' && hint.result.status === 'step') ||
-    (hint.mode === 'placement' && hint.result.status === 'placement')
+    (hint.mode === 'placement' && hint.result.status === 'placement') ||
+    hint.mode === 'chain'
   );
+}
+
+function drillToBoardGame(drill: DrillState): GameState {
+  return {
+    source: {
+      kind: 'pack',
+      tier: DRILL_LEVEL_META[drill.level].packTier,
+      puzzleIndex: drill.puzzleIndex,
+    },
+    entry: {
+      puzzle: drill.endgame.sourcePuzzle,
+      maxTech: 'XYW',
+      score: 0,
+      flag: 'L',
+    },
+    puzzle: drill.endgame.grid,
+    solution: drill.endgame.solution,
+    grid: drill.grid,
+    notes: drill.notes,
+    hintCandidates: null,
+    selectedCell: drill.selectedCell,
+    activeDigit: drill.activeDigit,
+    inputMode: drill.inputMode,
+    notesMode: drill.notesMode,
+    errorMode: 'conflict',
+    status: drill.status === 'solved' ? 'won' : 'playing',
+    isPaused: false,
+    elapsedSec: 0,
+    mistakes: 0,
+    hintsUsed: 0,
+    undoStack: [],
+    redoStack: [],
+    activeHint: null,
+    statsRecorded: false,
+    startedAt: 0,
+  };
 }
 
 function isOnlyElapsedSecChange(prev: GameState | null, next: GameState): boolean {
@@ -213,6 +285,12 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const [playedProgress, setPlayedProgress] = useState<PlayedProgress>(createEmptyPlayedProgress);
   const [solvedProgress, setSolvedProgress] = useState<SolvedProgress>(createEmptySolvedProgress);
   const [game, setGame] = useState<GameState | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>('game');
+  const [drillLevel, setDrillLevel] = useState<DrillLevel>('short');
+  const [drill, setDrill] = useState<DrillState | null>(null);
+  const [drillStats, setDrillStats] = useState<DrillStats>(() =>
+    createEmptyDrillStats(todayDateKey),
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -240,6 +318,16 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const prevGameStatusRef = useRef<GameState['status'] | null>(null);
   const gameRef = useRef<GameState | null>(game);
   gameRef.current = game;
+  const viewModeRef = useRef<ViewMode>(viewMode);
+  viewModeRef.current = viewMode;
+  const drillRef = useRef<DrillState | null>(drill);
+  drillRef.current = drill;
+  const drillLevelRef = useRef<DrillLevel>(drillLevel);
+  drillLevelRef.current = drillLevel;
+  const drillStatsRef = useRef<DrillStats>(drillStats);
+  drillStatsRef.current = drillStats;
+  const drillNextCursorRef = useRef<number | null>(null);
+  const drillLoadSeqRef = useRef(0);
   const lastSavedGameRef = useRef<GameState | null>(null);
   const lastPersistedSettingsRef = useRef<GameSettings | null>(null);
   const statsRef = useRef<PlayerStats>(stats);
@@ -491,20 +579,95 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     }
   }, [resetWinCeremony]);
 
+  const loadDrillEndgame = useCallback(
+    async (level: DrillLevel, advanceCursor = false) => {
+      const seq = ++drillLoadSeqRef.current;
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const mf = manifestRef.current ?? (await loadManifest());
+        if (seq !== drillLoadSeqRef.current) return;
+        if (mf !== manifestRef.current) {
+          manifestRef.current = mf;
+          setManifest(mf);
+        }
+
+        const packTier = DRILL_LEVEL_META[level].packTier;
+        const pack = await loadTierPack(packTier, mf);
+        if (seq !== drillLoadSeqRef.current) return;
+
+        const storedCursor = drillStatsRef.current.cursors[level] ?? 0;
+        const startCursor = advanceCursor
+          ? (drillNextCursorRef.current ?? storedCursor + 1)
+          : storedCursor;
+        const picked = pickNextDrillEndgame(pack.entries, level, startCursor);
+        if (!picked) {
+          setErrorMsg('未能从当前题库抽取符合条件的双值格残局');
+          return;
+        }
+
+        drillNextCursorRef.current = picked.nextCursor;
+        const nextDrill = createDrillState(
+          picked.endgame,
+          level,
+          picked.puzzleIndex,
+          settingsRef.current.inputMode,
+        );
+        drillRef.current = nextDrill;
+        setDrillLevel(level);
+        setDrill(nextDrill);
+        setViewMode('drill');
+      } catch (err) {
+        if (seq === drillLoadSeqRef.current) {
+          setErrorMsg((err as Error).message || '残局加载失败');
+        }
+      } finally {
+        if (seq === drillLoadSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Persist drill stats when a drill endgame is solved
+  useEffect(() => {
+    if (!drill || drill.status !== 'solved' || drill.statsRecorded) return;
+    const nextStats = recordDrillSolve(
+      drillStatsRef.current,
+      drill,
+      drillNextCursorRef.current ?? drill.puzzleIndex + 1,
+      getLocalDateKey(),
+    );
+    drillStatsRef.current = nextStats;
+    setDrillStats(nextStats);
+    void saveDrillStats(storage, nextStats);
+    const marked: DrillState = { ...drill, statsRecorded: true };
+    drillRef.current = marked;
+    setDrill(marked);
+  }, [drill, storage]);
+
   // Initial hydration on mount
   useEffect(() => {
     let cancelled = false;
     hydratedRef.current = false;
     async function init() {
       try {
-        const [loadedSettings, loadedStats, loadedPlayed, loadedSolved, savedGame] =
-          await Promise.all([
-            loadSettings(storage),
-            loadStats(storage, getLocalDateKey()),
-            loadPlayedProgress(storage),
-            loadSolvedProgress(storage),
-            loadGameState(storage),
-          ]);
+        const [
+          loadedSettings,
+          loadedStats,
+          loadedPlayed,
+          loadedSolved,
+          savedGame,
+          loadedDrillStats,
+        ] = await Promise.all([
+          loadSettings(storage),
+          loadStats(storage, getLocalDateKey()),
+          loadPlayedProgress(storage),
+          loadSolvedProgress(storage),
+          loadGameState(storage),
+          loadDrillStats(storage, getLocalDateKey()),
+        ]);
         if (cancelled) return;
 
         const mergedPlayed = mergePlayedProgress(playedProgressRef.current, loadedPlayed);
@@ -516,10 +679,12 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         setStats(mergedStats);
         setPlayedProgress(mergedPlayed);
         setSolvedProgress(mergedSolved);
+        setDrillStats(loadedDrillStats);
         settingsRef.current = loadedSettings;
         statsRef.current = mergedStats;
         playedProgressRef.current = mergedPlayed;
         solvedProgressRef.current = mergedSolved;
+        drillStatsRef.current = loadedDrillStats;
 
         let mf: PackManifest | null = null;
         try {
@@ -758,15 +923,23 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     void saveGameState(storage, game);
   }, [game, storage, triggerWinCeremony]);
 
-  // 1-second game timer
+  // 1-second game timer (paused while in Drill mode or modal dialogs)
   useEffect(() => {
-    if (!game || game.status !== 'playing' || game.isPaused || openDialog !== null) return;
+    if (
+      viewMode !== 'game' ||
+      !game ||
+      game.status !== 'playing' ||
+      game.isPaused ||
+      openDialog !== null
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       if (document.hidden) return;
       setGame((prev) => (prev ? tickTimer(prev, 1) : prev));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [game?.status, game?.isPaused, openDialog]);
+  }, [viewMode, game?.status, game?.isPaused, openDialog]);
 
   // Auto-pause on tab/panel hidden and immediately flush unsaved timer progress on hide/pagehide
   useEffect(() => {
@@ -808,8 +981,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   // Global keyboard navigation and shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const currentGame = gameRef.current;
-      if (openDialog !== null || !currentGame) return;
+      if (openDialog !== null) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -819,6 +991,114 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       ) {
         return;
       }
+
+      if (viewModeRef.current === 'drill') {
+        const currentDrill = drillRef.current;
+        if (!currentDrill || e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (
+          e.key === 'Enter' &&
+          !(target instanceof Element && target.closest('button:not([role="gridcell"]), a[href]'))
+        ) {
+          if (currentDrill.status === 'solved') {
+            e.preventDefault();
+            void loadDrillEndgame(drillLevelRef.current, true);
+            return;
+          }
+          if (currentDrill.activeChain) {
+            e.preventDefault();
+            setDrill((prev) => (prev ? applyDrillHintSolution(prev) : prev));
+            return;
+          }
+        }
+
+        if (e.key === 'Escape') {
+          if (currentDrill.scratchOrder.length > 0) {
+            e.preventDefault();
+            setDrill((prev) => (prev ? clearDrillScratch(prev) : prev));
+            return;
+          }
+          if (currentDrill.activeChain && currentDrill.status === 'playing') {
+            e.preventDefault();
+            setDrill((prev) => (prev ? dismissDrillHint(prev) : prev));
+          }
+          return;
+        }
+
+        if (currentDrill.status !== 'playing') return;
+
+        if (e.key >= '1' && e.key <= '9') {
+          e.preventDefault();
+          const digit = Number.parseInt(e.key, 10) as Digit;
+          setDrill((prev) => (prev ? pressDrillDigit(prev, digit) : prev));
+          return;
+        }
+
+        if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+          if (currentDrill.selectedCell !== null) {
+            e.preventDefault();
+            const cell = currentDrill.selectedCell;
+            setDrill((prev) => (prev ? eraseDrillCell(prev, cell) : prev));
+          }
+          return;
+        }
+
+        if (
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight'
+        ) {
+          e.preventDefault();
+          setDrill((prev) => {
+            if (!prev) return prev;
+            const cur = prev.selectedCell ?? 0;
+            let r = ROW_OF[cur]!;
+            let c = COL_OF[cur]!;
+            if (e.key === 'ArrowUp') r = (r + 8) % 9;
+            else if (e.key === 'ArrowDown') r = (r + 1) % 9;
+            else if (e.key === 'ArrowLeft') c = (c + 8) % 9;
+            else if (e.key === 'ArrowRight') c = (c + 1) % 9;
+            return setDrillSelectedCell(prev, r * 9 + c);
+          });
+          return;
+        }
+
+        if (e.key === 'b' || e.key === 'B') {
+          e.preventDefault();
+          setDrill((prev) => (prev ? toggleDrillHighlightBivalue(prev) : prev));
+          return;
+        }
+
+        if (e.key === 'g' || e.key === 'G') {
+          e.preventDefault();
+          setDrill((prev) => (prev ? toggleDrillScratchMode(prev) : prev));
+          return;
+        }
+
+        if (e.key === 'n' || e.key === 'N') {
+          e.preventDefault();
+          setDrill((prev) => (prev ? toggleDrillNotesMode(prev) : prev));
+          return;
+        }
+
+        if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          const nextMode: InputMode =
+            currentDrill.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
+          setDrill((prev) => (prev ? setDrillInputMode(prev, nextMode) : prev));
+          return;
+        }
+
+        if (e.key === 'h' || e.key === 'H') {
+          e.preventDefault();
+          setDrill((prev) => (prev ? requestDrillHint(prev) : prev));
+        }
+        return;
+      }
+
+      const currentGame = gameRef.current;
+      if (!currentGame) return;
 
       if (e.metaKey || e.ctrlKey) {
         const key = e.key.toLowerCase();
@@ -887,6 +1167,15 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         return;
       }
 
+      if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        setSettings((prev) => ({
+          ...prev,
+          highlightBivalue: !resolveHighlightBivalue(prev),
+        }));
+        return;
+      }
+
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         setGame((prev) => (prev ? toggleNotesMode(prev) : prev));
@@ -904,8 +1193,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
       if (e.key === 'h' || e.key === 'H') {
         e.preventDefault();
+        const style = resolveHintStyle(settingsRef.current);
         setGame((prev) =>
-          prev ? (e.shiftKey ? requestPlacementHint(prev) : requestStepHint(prev)) : prev,
+          prev ? (e.shiftKey ? requestPlacementHint(prev) : requestStepHint(prev, style)) : prev,
         );
         return;
       }
@@ -928,7 +1218,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openDialog, showHonorOverlay]);
+  }, [openDialog, showHonorOverlay, loadDrillEndgame]);
 
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
     setSettings((prev) => ({ ...prev, theme }));
@@ -953,8 +1243,43 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setGame((prev) => (prev ? setInputMode(prev, inputMode) : prev));
   }, []);
 
+  const handleChangeHintStyle = useCallback((hintStyle: HintStyle) => {
+    setSettings((prev) => ({ ...prev, hintStyle }));
+  }, []);
+
+  const handleToggleGameBivalue = useCallback(() => {
+    setSettings((prev) => ({
+      ...prev,
+      highlightBivalue: !resolveHighlightBivalue(prev),
+    }));
+  }, []);
+
+  const handleOpenDrill = useCallback(() => {
+    if (viewModeRef.current === 'drill') {
+      setViewMode('game');
+      return;
+    }
+    if (drillRef.current) {
+      setViewMode('drill');
+      return;
+    }
+    void loadDrillEndgame(drillLevelRef.current, false);
+  }, [loadDrillEndgame]);
+
+  const handleSelectDrillLevel = useCallback(
+    (level: DrillLevel) => {
+      void loadDrillEndgame(level, false);
+    },
+    [loadDrillEndgame],
+  );
+
+  const handleNextDrill = useCallback(() => {
+    void loadDrillEndgame(drillLevelRef.current, true);
+  }, [loadDrillEndgame]);
+
   const handleSelectTier = useCallback(
     (tier: DifficultyTier) => {
+      setViewMode('game');
       const excludeIdx =
         game && game.source.kind === 'pack' && game.source.tier === tier
           ? game.source.puzzleIndex
@@ -1083,10 +1408,24 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
   const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
   const isDaily = game?.source.kind === 'daily';
+  const isDrill = viewMode === 'drill';
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
   const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
+  const highlightBivalue = resolveHighlightBivalue(settings);
   const winTier: WinTier =
     game?.status === 'won' ? buildWinSummary(game, stats, winContext).tier : 'highlight';
+  const drillBoardGame = useMemo(() => (drill ? drillToBoardGame(drill) : null), [drill]);
+  const drillConflictCells = useMemo(
+    () => (drill ? getDrillConflictCells(drill) : undefined),
+    [drill],
+  );
+  const drillChainOverlay = useMemo(
+    () =>
+      drill?.activeChain
+        ? { chain: drill.activeChain, stepIndex: drill.chainStepIndex }
+        : null,
+    [drill?.activeChain, drill?.chainStepIndex],
+  );
 
   return (
     <div className={styles.page}>
@@ -1096,6 +1435,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           game={game}
           activeTier={activeTier}
           isDaily={isDaily}
+          isDrill={isDrill}
+          drillLevel={drillLevel}
+          drill={drill}
+          drillStats={drillStats}
           dailyDateKey={todayDateKey}
           dailyCompleted={dailyCompleted}
           theme={settings.theme}
@@ -1103,7 +1446,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           loading={loading}
           compactHeader={compactHeader}
           onSelectTier={handleSelectTier}
-          onStartDaily={() => void startDailyGame()}
+          onStartDaily={() => {
+            setViewMode('game');
+            void startDailyGame();
+          }}
+          onOpenDrill={handleOpenDrill}
+          onSelectDrillLevel={handleSelectDrillLevel}
+          onNextDrill={handleNextDrill}
           onNewGame={handleNewGame}
           onTogglePause={() =>
             setGame((prev) => (prev ? setPaused(prev, !prev.isPaused) : prev))
@@ -1119,11 +1468,84 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             <button
               type="button"
               className={styles.retryBtn}
-              onClick={() => void startTierGame(activeTier)}
+              onClick={() =>
+                isDrill
+                  ? void loadDrillEndgame(drillLevel, false)
+                  : void startTierGame(activeTier)
+              }
             >
               重试加载
             </button>
           </div>
+        ) : isDrill ? (
+          loading && !drill ? (
+            <div className={styles.loadingBoard} aria-busy="true">
+              正在抽取双值格反证残局…
+            </div>
+          ) : drill && drillBoardGame ? (
+            <>
+              <Board
+                game={drillBoardGame}
+                highlightBivalue={drill.highlightBivalue}
+                chainOverlay={drillChainOverlay}
+                scratchGrid={drill.scratchGrid}
+                scratchOrder={drill.scratchOrder}
+                extraErrorCells={drillConflictCells}
+                onCellTap={(cell) => setDrill((prev) => (prev ? tapDrillCell(prev, cell) : prev))}
+                onResume={() => {}}
+              />
+              <DrillControls
+                drill={drill}
+                onPressDigit={(digit) =>
+                  setDrill((prev) => (prev ? pressDrillDigit(prev, digit) : prev))
+                }
+                onErase={() =>
+                  setDrill((prev) =>
+                    prev && prev.selectedCell !== null
+                      ? eraseDrillCell(prev, prev.selectedCell)
+                      : prev,
+                  )
+                }
+                onToggleBivalue={() =>
+                  setDrill((prev) => (prev ? toggleDrillHighlightBivalue(prev) : prev))
+                }
+                onToggleScratch={() =>
+                  setDrill((prev) => (prev ? toggleDrillScratchMode(prev) : prev))
+                }
+                onUndoScratch={() =>
+                  setDrill((prev) => (prev ? undoDrillScratch(prev) : prev))
+                }
+                onClearScratch={() =>
+                  setDrill((prev) => (prev ? clearDrillScratch(prev) : prev))
+                }
+                onToggleNotes={() =>
+                  setDrill((prev) => (prev ? toggleDrillNotesMode(prev) : prev))
+                }
+                onToggleAllNotes={() =>
+                  setDrill((prev) => (prev ? toggleDrillAllNotes(prev) : prev))
+                }
+                onChangeInputMode={(mode) =>
+                  setDrill((prev) => (prev ? setDrillInputMode(prev, mode) : prev))
+                }
+                onRequestHint={() =>
+                  setDrill((prev) => (prev ? requestDrillHint(prev) : prev))
+                }
+                onApplyHint={() =>
+                  setDrill((prev) => (prev ? applyDrillHintSolution(prev) : prev))
+                }
+                onDismissHint={() =>
+                  setDrill((prev) => (prev ? dismissDrillHint(prev) : prev))
+                }
+                onStepChain={(delta) =>
+                  setDrill((prev) => (prev ? stepDrillChain(prev, delta) : prev))
+                }
+                onSelectChainStep={(idx) =>
+                  setDrill((prev) => (prev ? setDrillChainStep(prev, idx) : prev))
+                }
+                onNextDrill={handleNextDrill}
+              />
+            </>
+          ) : null
         ) : loading && !game ? (
           <div className={styles.loadingBoard} aria-busy="true">
             正在校验并加载离线题库…
@@ -1132,6 +1554,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           <>
             <Board
               game={game}
+              highlightBivalue={highlightBivalue}
               celebrateWin={freshWin}
               winOriginCell={winContext.originCell}
               pulseCells={pulseState.cells}
@@ -1163,6 +1586,12 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 onRevealFallback={() =>
                   setGame((prev) => (prev ? applySolutionFallbackHint(prev) : prev))
                 }
+                onStepChain={(delta) =>
+                  setGame((prev) => (prev ? stepActiveChainHint(prev, delta) : prev))
+                }
+                onSelectChainStep={(idx) =>
+                  setGame((prev) => (prev ? setActiveChainStep(prev, idx) : prev))
+                }
                 onDismiss={() => setGame((prev) => (prev ? dismissHint(prev) : prev))}
               />
             ) : null}
@@ -1183,6 +1612,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             ) : (
               <Keypad
                 game={game}
+                highlightBivalue={highlightBivalue}
                 onPressDigit={(digit) =>
                   setGame((prev) => (prev ? pressDigit(prev, digit) : prev))
                 }
@@ -1201,8 +1631,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 onToggleAllNotes={() =>
                   setGame((prev) => (prev ? toggleAllNotes(prev) : prev))
                 }
+                onToggleBivalue={handleToggleGameBivalue}
                 onStepHint={() =>
-                  setGame((prev) => (prev ? requestStepHint(prev) : prev))
+                  setGame((prev) =>
+                    prev ? requestStepHint(prev, resolveHintStyle(settingsRef.current)) : prev,
+                  )
                 }
                 onPlacementHint={() =>
                   setGame((prev) => (prev ? requestPlacementHint(prev) : prev))
@@ -1247,6 +1680,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         onChangeTheme={handleChangeTheme}
         onChangeErrorMode={handleChangeErrorMode}
         onChangeInputMode={handleChangeInputMode}
+        onChangeHintStyle={handleChangeHintStyle}
         onRestartGame={handleRestartGame}
         onClearCache={() => void handleClearCache()}
         onExportProgress={handleExportProgress}

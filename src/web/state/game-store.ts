@@ -9,6 +9,7 @@ import {
   PEERS,
   ROW_OF,
   findBoardConflicts,
+  findContradictionChain,
   getNextHumanHint,
   getNextPlacementChain,
   humanSolve,
@@ -17,6 +18,7 @@ import {
   solveFirstSolution,
 } from '../../core/index.ts';
 import type {
+  ContradictionChain,
   DifficultyTier,
   Digit,
   HumanHintResult,
@@ -27,6 +29,7 @@ import { getLocalDateKey, getPreviousDateKey, isValidDateKey } from '../packs/da
 
 export type InputMode = 'cell-first' | 'digit-first';
 export type ErrorCheckMode = 'conflict' | 'solution';
+export type HintStyle = 'chain' | 'classic';
 export type ResolvedTheme = 'eyecare' | 'dark' | 'light';
 export type ThemeMode = 'auto' | ResolvedTheme;
 export type GameStatus = 'playing' | 'won';
@@ -72,6 +75,12 @@ export type ActiveHint =
       readonly result: PlacementChainResult;
     }
   | {
+      readonly mode: 'chain';
+      readonly chain: ContradictionChain;
+      /** 0 = assume start, 1..depth = forced steps, depth+1 = contradiction, depth+2 = proven placement */
+      readonly stepIndex: number;
+    }
+  | {
       readonly mode: 'wrong-entries';
       readonly wrongCells: readonly number[];
     };
@@ -80,6 +89,8 @@ export interface GameSettings {
   readonly theme: ThemeMode;
   readonly inputMode: InputMode;
   readonly errorMode: ErrorCheckMode;
+  readonly hintStyle?: HintStyle;
+  readonly highlightBivalue?: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -87,6 +98,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   inputMode: 'cell-first',
   errorMode: 'conflict',
 };
+
+export function resolveHintStyle(settings: GameSettings): HintStyle {
+  return settings.hintStyle === 'classic' ? 'classic' : 'chain';
+}
+
+export function resolveHighlightBivalue(settings: GameSettings): boolean {
+  return Boolean(settings.highlightBivalue);
+}
 
 export function parseGameSettings(raw: unknown): GameSettings | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -96,17 +115,39 @@ export function parseGameSettings(raw: unknown): GameSettings | null {
     obj.inputMode === 'cell-first' ||
     obj.inputMode === 'digit-first' ||
     obj.errorMode === 'conflict' ||
-    obj.errorMode === 'solution';
+    obj.errorMode === 'solution' ||
+    obj.hintStyle === 'chain' ||
+    obj.hintStyle === 'classic' ||
+    typeof obj.highlightBivalue === 'boolean';
   if (!hasAnyValidField) return null;
-  return {
+  const parsed: {
+    theme: ThemeMode;
+    inputMode: InputMode;
+    errorMode: ErrorCheckMode;
+    hintStyle?: HintStyle;
+    highlightBivalue?: boolean;
+  } = {
     theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
     inputMode: obj.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
     errorMode: obj.errorMode === 'solution' ? 'solution' : 'conflict',
   };
+  if (obj.hintStyle === 'chain' || obj.hintStyle === 'classic') {
+    parsed.hintStyle = obj.hintStyle;
+  }
+  if (typeof obj.highlightBivalue === 'boolean') {
+    parsed.highlightBivalue = obj.highlightBivalue;
+  }
+  return parsed;
 }
 
 export function areSettingsEqual(a: GameSettings, b: GameSettings): boolean {
-  return a.theme === b.theme && a.inputMode === b.inputMode && a.errorMode === b.errorMode;
+  return (
+    a.theme === b.theme &&
+    a.inputMode === b.inputMode &&
+    a.errorMode === b.errorMode &&
+    resolveHintStyle(a) === resolveHintStyle(b) &&
+    resolveHighlightBivalue(a) === resolveHighlightBivalue(b)
+  );
 }
 
 export interface GameState {
@@ -596,9 +637,12 @@ function findWrongUserCells(state: GameState): number[] {
 
 /**
  * Previews the next single human logical step using controlled hintCandidates.
+ * When `hintStyle === 'chain'` and the board has no direct L1–L2 single,
+ * prefers a short (<= 5 steps) bivalue contradiction chain over Wing/Fish/Subset jargon,
+ * gracefully falling back to L1–L10 when no short chain exists.
  * Strictly read-only on grid, notes, and hintCandidates until applyActiveHint is invoked.
  */
-export function requestStepHint(state: GameState): GameState {
+export function requestStepHint(state: GameState, hintStyle: HintStyle = 'classic'): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
   const result = getNextHumanHint(state.grid, state.hintCandidates ?? undefined);
   if (
@@ -618,10 +662,51 @@ export function requestStepHint(state: GameState): GameState {
       activeHint: { mode: 'wrong-entries', wrongCells },
     };
   }
+
+  if (
+    hintStyle === 'chain' &&
+    (result.status === 'stuck' || (result.status === 'step' && result.step.level >= 3))
+  ) {
+    const chain = findContradictionChain(state.grid, {
+      initialCandidates: state.hintCandidates ?? undefined,
+      minDepth: 1,
+      maxDepth: 5,
+    });
+    if (chain && state.solution[chain.startCell] === chain.provenDigit) {
+      return {
+        ...state,
+        activeHint: {
+          mode: 'chain',
+          chain,
+          stepIndex: chain.steps.length + 1,
+        },
+      };
+    }
+  }
+
   return {
     ...state,
     activeHint: { mode: 'step', result },
   };
+}
+
+export function setActiveChainStep(state: GameState, stepIndex: number): GameState {
+  if (!state.activeHint || state.activeHint.mode !== 'chain') return state;
+  const maxIdx = state.activeHint.chain.steps.length + 1;
+  const clamped = Math.max(0, Math.min(maxIdx, stepIndex));
+  if (clamped === state.activeHint.stepIndex) return state;
+  return {
+    ...state,
+    activeHint: {
+      ...state.activeHint,
+      stepIndex: clamped,
+    },
+  };
+}
+
+export function stepActiveChainHint(state: GameState, delta: number): GameState {
+  if (!state.activeHint || state.activeHint.mode !== 'chain') return state;
+  return setActiveChainStep(state, state.activeHint.stepIndex + delta);
 }
 
 /**
@@ -668,6 +753,35 @@ export function applyActiveHint(state: GameState): GameState {
 
   const { activeHint } = state;
   if (activeHint.mode === 'wrong-entries') return state;
+
+  if (activeHint.mode === 'chain') {
+    const { startCell, provenDigit } = activeHint.chain;
+    if (state.puzzle[startCell] !== 0 || state.grid[startCell] !== 0) return state;
+
+    const snapshot = captureSnapshot(state);
+    const nextGrid = new Uint8Array(state.grid);
+    const nextNotes = new Uint16Array(state.notes);
+
+    nextGrid[startCell] = provenDigit;
+    nextNotes[startCell] = 0;
+    clearPeerNotes(nextNotes, startCell, provenDigit);
+
+    const won = checkSolved(nextGrid, state.solution);
+    return {
+      ...state,
+      grid: nextGrid,
+      notes: nextNotes,
+      hintCandidates: null,
+      selectedCell: won ? null : startCell,
+      activeDigit: won ? null : state.activeDigit,
+      status: won ? 'won' : 'playing',
+      isPaused: won ? false : state.isPaused,
+      hintsUsed: state.hintsUsed + 1,
+      undoStack: [...state.undoStack, snapshot],
+      redoStack: [],
+      activeHint: null,
+    };
+  }
 
   if (activeHint.mode === 'step') {
     const res = activeHint.result;
@@ -766,6 +880,7 @@ export function applySolutionFallbackHint(state: GameState): GameState {
   if (
     state.activeHint &&
     state.activeHint.mode !== 'wrong-entries' &&
+    state.activeHint.mode !== 'chain' &&
     state.activeHint.result.status === 'stuck' &&
     state.activeHint.result.bottleneckCells.length > 0
   ) {
