@@ -313,6 +313,28 @@ export function createGameStateWithSolution(
   };
 }
 
+/**
+ * Produces a read-only solved GameState from an existing puzzle state (e.g. when a daily
+ * challenge is already marked completed in synced stats but has no local snapshot yet).
+ */
+export function createCompletedGameState(state: GameState): GameState {
+  return {
+    ...state,
+    grid: new Uint8Array(state.solution),
+    notes: new Uint16Array(GRID_SIZE),
+    hintCandidates: null,
+    selectedCell: null,
+    activeDigit: null,
+    notesMode: false,
+    status: 'won',
+    isPaused: false,
+    undoStack: [],
+    redoStack: [],
+    activeHint: null,
+    statsRecorded: true,
+  };
+}
+
 function captureSnapshot(state: GameState): HistorySnapshot {
   return {
     grid: new Uint8Array(state.grid),
