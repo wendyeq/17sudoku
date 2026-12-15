@@ -313,7 +313,7 @@ export function SettingsDialog({
           </li>
           <li>
             <span>Ctrl/Cmd + Z / Shift+Z</span>
-            <span>撤销 / 重做</span>
+            <span>撤销 / 恢复</span>
           </li>
         </ul>
       </div>

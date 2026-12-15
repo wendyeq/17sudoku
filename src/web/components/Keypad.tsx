@@ -149,9 +149,9 @@ export function Keypad({
           className={styles.toolBtn}
           onClick={onRedo}
           disabled={disabled || game.redoStack.length === 0}
-          title="重做 (Ctrl/Cmd+Shift+Z)"
+          title="恢复 (Ctrl/Cmd+Shift+Z)"
         >
-          重做
+          恢复
         </button>
         <button
           type="button"
