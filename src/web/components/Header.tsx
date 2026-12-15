@@ -27,7 +27,7 @@ export interface HeaderProps {
   readonly compactHeader?: boolean;
   readonly onSelectTier: (tier: DifficultyTier) => void;
   readonly onStartDaily: () => void;
-  readonly onOpenDrill: () => void;
+  readonly onSelectViewMode: (mode: 'game' | 'drill') => void;
   readonly onSelectDrillLevel: (level: DrillLevel) => void;
   readonly onNextDrill: () => void;
   readonly onPause: () => void;
@@ -49,7 +49,7 @@ export function Header({
   compactHeader = false,
   onSelectTier,
   onStartDaily,
-  onOpenDrill,
+  onSelectViewMode,
   onSelectDrillLevel,
   onNextDrill,
   onPause,
@@ -67,9 +67,6 @@ export function Header({
         : `#${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
       : '加载中…';
 
-  const dailyLabel = compactHeader ? '每日' : '每日';
-  const drillLabel = '道场';
-
   return (
     <header className={styles.header}>
       <div className={styles.topBar}>
@@ -82,40 +79,34 @@ export function Header({
               <h1 className={styles.brandTitle}>Sudoku</h1>
             </>
           )}
-          <button
-            type="button"
-            className={`${styles.dailyBtn} ${compactHeader ? styles.dailyBtnCompact : ''} ${!isDrill && isDaily ? styles.dailyBtnActive : ''}`}
-            onClick={onStartDaily}
-            disabled={loading}
-            aria-label={
-              dailyCompleted
-                ? `每日挑战（${dailyDateKey}，今日已打卡）`
-                : `每日挑战（${dailyDateKey}）`
-            }
-            title={
-              dailyCompleted
-                ? `每日挑战 (${dailyDateKey} · 今日已打卡)`
-                : `每日挑战 (${dailyDateKey})`
-            }
+          <div
+            className={`${styles.modeSwitch} ${compactHeader ? styles.modeSwitchCompact : ''}`}
+            role="group"
+            aria-label="模式切换"
           >
-            <span>{dailyLabel}</span>
-            {dailyCompleted ? (
-              <span className={styles.dailyCheck} aria-hidden="true">
-                <CheckIcon size={13} />
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            className={`${styles.dailyBtn} ${compactHeader ? styles.dailyBtnCompact : ''} ${isDrill ? styles.dailyBtnActive : ''}`}
-            onClick={onOpenDrill}
-            disabled={loading}
-            aria-pressed={isDrill}
-            aria-label="双值格反证道场"
-            title="双值格反证道场 · 残局短链刻意练习"
-          >
-            <span>{drillLabel}</span>
-          </button>
+            <button
+              type="button"
+              className={`${styles.modeSwitchBtn} ${!isDrill ? styles.modeSwitchBtnActive : ''}`}
+              onClick={() => onSelectViewMode('game')}
+              disabled={loading}
+              aria-pressed={!isDrill}
+              aria-label="普通对局"
+              title="普通对局（保留当前盘面进度）"
+            >
+              对局
+            </button>
+            <button
+              type="button"
+              className={`${styles.modeSwitchBtn} ${isDrill ? styles.modeSwitchBtnActive : ''}`}
+              onClick={() => onSelectViewMode('drill')}
+              disabled={loading}
+              aria-pressed={isDrill}
+              aria-label="双值格反证道场"
+              title="双值格反证道场 · 残局短链刻意练习"
+            >
+              道场
+            </button>
+          </div>
         </div>
 
         <div className={styles.iconActions}>
@@ -171,7 +162,31 @@ export function Header({
         </div>
       ) : (
         <div className={styles.tierRow}>
-          <div className={styles.tierTabs} role="group" aria-label="难度选择">
+          <div className={`${styles.tierTabs} ${styles.tierTabs5}`} role="group" aria-label="题库与难度选择">
+            <button
+              type="button"
+              aria-pressed={!isDrill && isDaily}
+              className={`${styles.tierTab} ${styles.dailyTab} ${!isDrill && isDaily ? styles.tierTabActive : ''}`}
+              onClick={onStartDaily}
+              disabled={loading}
+              aria-label={
+                dailyCompleted
+                  ? `每日挑战（${dailyDateKey}，今日已打卡）`
+                  : `每日挑战（${dailyDateKey}）`
+              }
+              title={
+                dailyCompleted
+                  ? `每日挑战 (${dailyDateKey} · 今日已打卡)`
+                  : `每日挑战 (${dailyDateKey})`
+              }
+            >
+              <span>每日</span>
+              {dailyCompleted ? (
+                <span className={styles.dailyCheck} aria-hidden="true">
+                  <CheckIcon size={12} />
+                </span>
+              ) : null}
+            </button>
             {DIFFICULTY_TIERS.map((tier) => {
               const active = !isDaily && activeTier === tier;
               return (

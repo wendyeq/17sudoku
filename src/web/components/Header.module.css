@@ -41,36 +41,50 @@
   color: var(--text-primary);
 }
 
-.dailyBtn {
+.modeSwitch {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--border-subtle);
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--radius-pill);
-  background: var(--bg-surface);
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.modeSwitchCompact {
+  padding: 2px;
+}
+
+.modeSwitchBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.dailyBtnCompact {
-  height: 30px;
+.modeSwitchCompact .modeSwitchBtn {
+  height: 26px;
   padding: 0 12px;
+}
+
+.modeSwitchBtn:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
-.dailyBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.dailyBtnActive {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+.modeSwitchBtnActive {
+  background: var(--bg-surface);
   color: var(--accent-text);
+  box-shadow: var(--shadow-sm);
 }
 
 .iconActions {
@@ -116,7 +130,12 @@
 }
 
 .tierTabs3 {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tierTabs5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
 }
 
 .tierTab {
@@ -130,6 +149,20 @@
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dailyTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+@media (max-width: 360px) {
+  .tierTabs5 .tierTab {
+    font-size: 11.5px;
+    padding: 0 2px;
+  }
 }
 
 .tierTab:hover:not(:disabled) {

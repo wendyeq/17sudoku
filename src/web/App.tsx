@@ -1339,17 +1339,25 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     }));
   }, []);
 
-  const handleOpenDrill = useCallback(() => {
-    if (viewModeRef.current === 'drill') {
-      setViewMode('game');
-      return;
-    }
-    if (drillRef.current) {
-      setViewMode('drill');
-      return;
-    }
-    void loadDrillEndgame(drillLevelRef.current, false);
-  }, [loadDrillEndgame]);
+  const handleSelectViewMode = useCallback(
+    (mode: ViewMode) => {
+      if (mode === 'game') {
+        if (viewModeRef.current !== 'game') {
+          setViewMode('game');
+        }
+        return;
+      }
+      if (viewModeRef.current === 'drill') {
+        return;
+      }
+      if (drillRef.current) {
+        setViewMode('drill');
+        return;
+      }
+      void loadDrillEndgame(drillLevelRef.current, false);
+    },
+    [loadDrillEndgame],
+  );
 
   const handleSelectDrillLevel = useCallback(
     (level: DrillLevel) => {
@@ -1540,7 +1548,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             setViewMode('game');
             void startDailyGame();
           }}
-          onOpenDrill={handleOpenDrill}
+          onSelectViewMode={handleSelectViewMode}
           onSelectDrillLevel={handleSelectDrillLevel}
           onNextDrill={handleNextDrill}
           onPause={() => setGame((prev) => (prev ? setPaused(prev, true) : prev))}
