@@ -2,7 +2,6 @@ import {
   DIGIT_BIT,
   GRID_SIZE,
   LOWEST_DIGIT_512,
-  PEERS,
   POPCOUNT_512,
   cellLabel,
 } from '../../core/constants.ts';
@@ -17,7 +16,13 @@ import type {
   PackEntry,
 } from '../../core/types.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
-import { computeLegalCandidates, hasAnyNotes, type InputMode } from './board-state.ts';
+import {
+  computeLegalCandidates,
+  getCellVisibleNotes,
+  hasAnyVisibleNotes,
+  isCandidateLegalAtCell,
+  type InputMode,
+} from './board-state.ts';
 import {
   DRILL_LEVELS,
   DRILL_LEVEL_META,
@@ -48,14 +53,6 @@ function buildInitialDrillNotes(endgame: DrillEndgame, level: DrillLevel): Uint1
     return notes;
   }
   return new Uint16Array(endgame.candidates);
-}
-
-function clearPeerNotes(notes: Uint16Array, cell: number, digit: Digit): void {
-  const clearBit = ~DIGIT_BIT[digit]!;
-  const peers = PEERS[cell]!;
-  for (let k = 0; k < 20; k++) {
-    notes[peers[k]!]! &= clearBit;
-  }
 }
 
 export function createDrillState(
@@ -222,10 +219,10 @@ export function undoDrillScratch(state: DrillState): DrillState {
 
 export function toggleDrillAllNotes(state: DrillState): DrillState {
   if (state.status !== 'playing') return state;
-  if (hasAnyNotes(state.notes)) {
+  if (hasAnyVisibleNotes(state.grid, state.notes)) {
     return { ...state, notes: new Uint16Array(GRID_SIZE) };
   }
-  return { ...state, notes: computeLegalCandidates(state.grid) };
+  return { ...state, notes: computeLegalCandidates(state.endgame.grid) };
 }
 
 export function eraseDrillCell(state: DrillState, cell: number): DrillState {
@@ -244,7 +241,7 @@ export function eraseDrillCell(state: DrillState, cell: number): DrillState {
     };
   }
 
-  if (state.notes[cell] !== 0) {
+  if (getCellVisibleNotes(state.grid, state.notes, cell) !== 0) {
     const nextNotes = new Uint16Array(state.notes);
     nextNotes[cell] = 0;
     return {
@@ -308,6 +305,9 @@ export function submitDrillDigit(state: DrillState, cell: number, digit: Digit):
 
   // Notes mode
   if (state.notesMode) {
+    if (!isCandidateLegalAtCell(state.grid, cell, digit)) {
+      return state;
+    }
     const nextNotes = new Uint16Array(state.notes);
     nextNotes[cell] = nextNotes[cell]! ^ DIGIT_BIT[digit]!;
     return {
@@ -358,15 +358,11 @@ export function submitDrillDigit(state: DrillState, cell: number, digit: Digit):
   }
 
   const nextGrid = new Uint8Array(state.grid);
-  const nextNotes = new Uint16Array(state.notes);
   nextGrid[cell] = digit;
-  nextNotes[cell] = 0;
-  clearPeerNotes(nextNotes, cell, digit);
 
   return {
     ...state,
     grid: nextGrid,
-    notes: nextNotes,
     scratchMode: false,
     scratchGrid: new Uint8Array(GRID_SIZE),
     scratchOrder: [],
@@ -442,15 +438,11 @@ export function applyDrillHintSolution(state: DrillState): DrillState {
   const chain = state.activeChain ?? state.endgame.chain;
   const { startCell, provenDigit } = chain;
   const nextGrid = new Uint8Array(state.grid);
-  const nextNotes = new Uint16Array(state.notes);
   nextGrid[startCell] = provenDigit;
-  nextNotes[startCell] = 0;
-  clearPeerNotes(nextNotes, startCell, provenDigit);
 
   return {
     ...state,
     grid: nextGrid,
-    notes: nextNotes,
     scratchMode: false,
     scratchGrid: new Uint8Array(GRID_SIZE),
     scratchOrder: [],

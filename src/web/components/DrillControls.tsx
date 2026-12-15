@@ -1,7 +1,7 @@
 import { DIGITS, cellLabel } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
 import { formatDrillGuideText, type DrillState } from '../state/drill-store.ts';
-import { hasAnyNotes, type InputMode } from '../state/board-state.ts';
+import { hasAnyVisibleNotes, type InputMode } from '../state/board-state.ts';
 import { ChainStepper } from './HintBanner.tsx';
 import styles from './DrillControls.module.css';
 
@@ -43,7 +43,7 @@ export function DrillControls({
   onNextDrill,
 }: DrillControlsProps) {
   const isSolved = drill.status === 'solved';
-  const hasNotes = hasAnyNotes(drill.notes);
+  const hasNotes = hasAnyVisibleNotes(drill.grid, drill.notes);
   const hasScratch = drill.scratchOrder.length > 0;
 
   const placed = new Uint8Array(10);
