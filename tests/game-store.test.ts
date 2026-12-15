@@ -361,6 +361,35 @@ describe('game-store', () => {
     expect(conflicts).toEqual([0, 2]);
   });
 
+  it('preserves hidden manual notes when a step hint eliminates a different digit', () => {
+    const entry: PackEntry = {
+      puzzle: '900000100048700000000030000150004000600000900000050003214000008003000007000006000',
+      maxTech: 'XYW',
+      score: 236,
+      flag: 'L',
+    };
+    const grid = '976000130348700000521030000150304000630000900480050003214073008863000007795006300';
+    let state = createGameState(entry, { kind: 'pack', tier: 'hard', puzzleIndex: 0 });
+    const r3c4 = 21;
+    const r3c1 = 18;
+    state = toggleNote(state, r3c4, 5);
+    for (let cell = 0; cell < grid.length; cell++) {
+      if (state.puzzle[cell] === 0 && grid[cell] !== '0') {
+        state = placeDigit(state, cell, Number(grid[cell]) as Digit);
+      }
+    }
+    expect(getCellVisibleNotes(state.grid, state.notes, r3c4)).toBe(0);
+    state = requestStepHint(state);
+    expect(state.activeHint).toMatchObject({
+      mode: 'step',
+      result: { step: { eliminations: expect.arrayContaining([{ cell: r3c4, digits: [8] }]) } },
+    });
+    state = applyActiveHint(state);
+    expect(state.notes[r3c4]).toBe(DIGIT_BIT[5]);
+    state = eraseCell(state, r3c1);
+    expect(getCellVisibleNotes(state.grid, state.notes, r3c4)).toBe(DIGIT_BIT[5]);
+  });
+
   it('advances multi-step elimination -> placement hints without infinite loops and keeps preview pure', () => {
     // Advance LOCKED_ENTRY to right before the first elimination step
     const full = humanSolve(LOCKED_ENTRY.puzzle, { recordSteps: true });

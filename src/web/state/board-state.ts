@@ -714,7 +714,8 @@ export function applyActiveHint(state: GameState): GameState {
       if (nextGrid[elim.cell] !== 0) continue;
       let elimMask = 0;
       for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
-      if (getCellVisibleNotes(nextGrid, nextNotes, elim.cell) === 0) {
+      // Only seed an unmarked cell; a peer may be hiding all of its manual notes.
+      if (nextNotes[elim.cell] === 0) {
         nextNotes[elim.cell] = res.candidates[elim.cell]!;
       } else {
         nextNotes[elim.cell] = nextNotes[elim.cell]! & ~elimMask;
