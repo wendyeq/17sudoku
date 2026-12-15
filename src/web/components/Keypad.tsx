@@ -2,7 +2,7 @@ import { DIGITS } from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
 import {
   getErrorCells,
-  hasAnyNotes,
+  hasAnyVisibleNotes,
   type GameState,
   type InputMode,
 } from '../state/board-state.ts';
@@ -39,7 +39,7 @@ export function Keypad({
   onChangeInputMode,
 }: KeypadProps) {
   const disabled = game.status !== 'playing' || game.isPaused;
-  const hasNotes = hasAnyNotes(game.notes);
+  const hasNotes = hasAnyVisibleNotes(game.grid, game.notes);
   const placed = new Uint8Array(10);
   for (let i = 0; i < game.grid.length; i++) {
     const v = game.grid[i]!;

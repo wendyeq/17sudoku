@@ -331,12 +331,43 @@ function checkSolved(grid: Uint8Array, solution: Uint8Array): boolean {
   return true;
 }
 
-function clearPeerNotes(notes: Uint16Array, cell: number, digit: Digit): void {
-  const clearBit = ~DIGIT_BIT[digit]!;
+export function isCandidateLegalAtCell(grid: Uint8Array, cell: number, digit: Digit): boolean {
+  if (cell < 0 || cell >= GRID_SIZE || grid[cell] !== 0) return false;
   const peers = PEERS[cell]!;
   for (let k = 0; k < 20; k++) {
-    notes[peers[k]!]! &= clearBit;
+    if (grid[peers[k]!] === digit) return false;
   }
+  return true;
+}
+
+export function getCellVisibleNotes(grid: Uint8Array, notes: Uint16Array, cell: number): number {
+  if (cell < 0 || cell >= GRID_SIZE || grid[cell] !== 0) return 0;
+  const raw = notes[cell]!;
+  if (raw === 0) return 0;
+  let used = 0;
+  const peers = PEERS[cell]!;
+  for (let k = 0; k < 20; k++) {
+    const v = grid[peers[k]!]!;
+    if (v !== 0) used |= DIGIT_BIT[v]!;
+  }
+  return raw & ALL_CANDIDATES & ~used;
+}
+
+export function getVisibleNotes(grid: Uint8Array, notes: Uint16Array): Uint16Array {
+  const legal = computeLegalCandidates(grid);
+  const visible = new Uint16Array(GRID_SIZE);
+  for (let i = 0; i < GRID_SIZE; i++) {
+    visible[i] = notes[i]! & legal[i]!;
+  }
+  return visible;
+}
+
+export function hasAnyVisibleNotes(grid: Uint8Array, notes: Uint16Array): boolean {
+  const legal = computeLegalCandidates(grid);
+  for (let i = 0; i < GRID_SIZE; i++) {
+    if ((notes[i]! & legal[i]!) !== 0) return true;
+  }
+  return false;
 }
 
 export function setInputMode(state: GameState, inputMode: InputMode): GameState {
@@ -389,11 +420,10 @@ export function placeDigit(state: GameState, cell: number, digit: Digit): GameSt
 
   const snapshot = captureSnapshot(state);
   const nextGrid = new Uint8Array(state.grid);
-  const nextNotes = new Uint16Array(state.notes);
 
+  // Preserve raw notes non-destructively; getVisibleNotes dynamically hides
+  // notes on filled cells and conflicting candidates on peer cells.
   nextGrid[cell] = digit;
-  nextNotes[cell] = 0;
-  clearPeerNotes(nextNotes, cell, digit);
 
   const isWrong = digit !== state.solution[cell];
   const won = checkSolved(nextGrid, state.solution);
@@ -401,7 +431,6 @@ export function placeDigit(state: GameState, cell: number, digit: Digit): GameSt
   return {
     ...state,
     grid: nextGrid,
-    notes: nextNotes,
     hintCandidates: null,
     selectedCell: won ? null : cell,
     activeDigit: won ? null : state.activeDigit,
@@ -418,25 +447,33 @@ export function eraseCell(state: GameState, cell: number): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
   if (cell < 0 || cell >= GRID_SIZE) return state;
   if (state.puzzle[cell] !== 0) return state;
-  if (state.grid[cell] === 0 && state.notes[cell] === 0) return state;
+
+  const hasDigit = state.grid[cell] !== 0;
+  if (!hasDigit && getCellVisibleNotes(state.grid, state.notes, cell) === 0) {
+    return state;
+  }
 
   const snapshot = captureSnapshot(state);
   const nextGrid = new Uint8Array(state.grid);
   const nextNotes = new Uint16Array(state.notes);
 
-  const gridChanged = nextGrid[cell] !== 0;
-  nextGrid[cell] = 0;
-  nextNotes[cell] = 0;
+  if (hasDigit) {
+    // Erasing a placed digit restores its underlying notes and peer candidates automatically.
+    nextGrid[cell] = 0;
+  } else {
+    // Erasing an empty cell with visible notes clears all notes (including hidden ones) on this cell.
+    nextNotes[cell] = 0;
+  }
 
   return {
     ...state,
     grid: nextGrid,
     notes: nextNotes,
-    hintCandidates: gridChanged ? null : state.hintCandidates,
+    hintCandidates: hasDigit ? null : state.hintCandidates,
     selectedCell: cell,
     undoStack: [...state.undoStack, snapshot],
     redoStack: [],
-    activeHint: gridChanged ? null : state.activeHint,
+    activeHint: hasDigit ? null : state.activeHint,
   };
 }
 
@@ -444,6 +481,8 @@ export function toggleNote(state: GameState, cell: number, digit: Digit): GameSt
   if (state.status !== 'playing' || state.isPaused) return state;
   if (cell < 0 || cell >= GRID_SIZE) return state;
   if (state.puzzle[cell] !== 0 || state.grid[cell] !== 0) return state;
+  // Block toggling digits currently masked out by peer placements to avoid invisible bit flips.
+  if (!isCandidateLegalAtCell(state.grid, cell, digit)) return state;
 
   const snapshot = captureSnapshot(state);
   const nextNotes = new Uint16Array(state.notes);
@@ -467,10 +506,14 @@ export function hasAnyNotes(notes: Uint16Array): boolean {
 
 export function fillLegalNotes(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
-  const legal = computeLegalCandidates(state.grid);
+  // Seed raw notes from the fixed puzzle givens so erasing digits placed BEFORE
+  // filling notes still reveals valid candidates on both the erased cell and its peers.
+  const puzzleLegal = computeLegalCandidates(state.puzzle);
+  if (!hasAnyVisibleNotes(state.grid, puzzleLegal)) return state;
+
   let changed = false;
   for (let i = 0; i < GRID_SIZE; i++) {
-    if (state.notes[i] !== legal[i]) {
+    if (state.notes[i] !== puzzleLegal[i]) {
       changed = true;
       break;
     }
@@ -480,7 +523,7 @@ export function fillLegalNotes(state: GameState): GameState {
   const snapshot = captureSnapshot(state);
   return {
     ...state,
-    notes: legal,
+    notes: puzzleLegal,
     undoStack: [...state.undoStack, snapshot],
     redoStack: [],
   };
@@ -500,7 +543,9 @@ export function clearAllNotes(state: GameState): GameState {
 }
 
 export function toggleAllNotes(state: GameState): GameState {
-  return hasAnyNotes(state.notes) ? clearAllNotes(state) : fillLegalNotes(state);
+  return hasAnyVisibleNotes(state.grid, state.notes)
+    ? clearAllNotes(state)
+    : fillLegalNotes(state);
 }
 
 export function tapCell(state: GameState, cell: number): GameState {
@@ -633,17 +678,12 @@ export function applyActiveHint(state: GameState): GameState {
 
     const snapshot = captureSnapshot(state);
     const nextGrid = new Uint8Array(state.grid);
-    const nextNotes = new Uint16Array(state.notes);
-
     nextGrid[startCell] = provenDigit;
-    nextNotes[startCell] = 0;
-    clearPeerNotes(nextNotes, startCell, provenDigit);
 
     const won = checkSolved(nextGrid, state.solution);
     return {
       ...state,
       grid: nextGrid,
-      notes: nextNotes,
       hintCandidates: null,
       selectedCell: won ? null : startCell,
       activeDigit: won ? null : state.activeDigit,
@@ -667,8 +707,6 @@ export function applyActiveHint(state: GameState): GameState {
 
     for (const placement of res.step.placements) {
       nextGrid[placement.cell] = placement.digit;
-      nextNotes[placement.cell] = 0;
-      clearPeerNotes(nextNotes, placement.cell, placement.digit);
       nextSelected = placement.cell;
     }
 
@@ -676,6 +714,7 @@ export function applyActiveHint(state: GameState): GameState {
       if (nextGrid[elim.cell] !== 0) continue;
       let elimMask = 0;
       for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
+      // Only seed an unmarked cell; a peer may be hiding all of its manual notes.
       if (nextNotes[elim.cell] === 0) {
         nextNotes[elim.cell] = res.candidates[elim.cell]!;
       } else {
@@ -710,7 +749,7 @@ export function applyActiveHint(state: GameState): GameState {
 
   for (const elimStep of res.eliminationSteps) {
     for (const elim of elimStep.eliminations) {
-      if (nextNotes[elim.cell] !== 0) {
+      if (getCellVisibleNotes(nextGrid, nextNotes, elim.cell) !== 0) {
         let elimMask = 0;
         for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
         nextNotes[elim.cell] = nextNotes[elim.cell]! & ~elimMask;
@@ -720,8 +759,6 @@ export function applyActiveHint(state: GameState): GameState {
 
   const { cell, digit } = res.placement;
   nextGrid[cell] = digit;
-  nextNotes[cell] = 0;
-  clearPeerNotes(nextNotes, cell, digit);
 
   const won = checkSolved(nextGrid, state.solution);
   return {
@@ -767,17 +804,13 @@ export function applySolutionFallbackHint(state: GameState): GameState {
   const digit = state.solution[targetCell] as Digit;
   const snapshot = captureSnapshot(state);
   const nextGrid = new Uint8Array(state.grid);
-  const nextNotes = new Uint16Array(state.notes);
 
   nextGrid[targetCell] = digit;
-  nextNotes[targetCell] = 0;
-  clearPeerNotes(nextNotes, targetCell, digit);
 
   const won = checkSolved(nextGrid, state.solution);
   return {
     ...state,
     grid: nextGrid,
-    notes: nextNotes,
     hintCandidates: null,
     selectedCell: won ? null : targetCell,
     activeDigit: won ? null : state.activeDigit,

@@ -10,7 +10,7 @@ import {
   maskToDigits,
 } from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
-import { getErrorCells, type GameState } from '../state/board-state.ts';
+import { getErrorCells, getVisibleNotes, type GameState } from '../state/board-state.ts';
 import { computePureLegalCandidates } from '../state/grid-utils.ts';
 import { buildHintHighlights, type ChainOverlayInfo } from '../state/hint-highlights.ts';
 import type { PauseTip } from '../utils/pause-tips.ts';
@@ -64,6 +64,10 @@ export function Board({
   const legalCandidates = useMemo(
     () => (highlightBivalue ? computePureLegalCandidates(game.grid) : null),
     [highlightBivalue, game.grid],
+  );
+  const visibleNotes = useMemo(
+    () => getVisibleNotes(game.grid, game.notes),
+    [game.grid, game.notes],
   );
   const scratchStepMap = useMemo(() => {
     const map = new Map<number, number>();
@@ -135,7 +139,7 @@ export function Board({
                   : undefined;
               const scratchStepNum = scratchDigit !== undefined ? scratchStepMap.get(cell) : undefined;
 
-              const noteMask = game.notes[cell]!;
+              const noteMask = visibleNotes[cell]!;
               const effectiveCandMask =
                 noteMask !== 0 ? noteMask : legalCandidates ? legalCandidates[cell]! : 0;
               const isBivalue =

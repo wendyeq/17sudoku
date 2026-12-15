@@ -16,14 +16,18 @@ import {
   areSettingsEqual,
   clearAllNotes,
   computeDailyStreaks,
+  computeLegalCandidates,
   computeSolution,
   createEmptyPlayerStats,
   createGameState,
   eraseCell,
   fillLegalNotes,
+  getCellVisibleNotes,
   getErrorCells,
   getRemainingDigitCounts,
+  getVisibleNotes,
   hasAnyNotes,
+  hasAnyVisibleNotes,
   isThemeMode,
   normalizePlayerStats,
   parseGameSettings,
@@ -126,42 +130,147 @@ describe('game-store', () => {
     expect(state.activeDigit).toBeNull();
   });
 
-  it('manages 9-bit notes: manual toggle, peer auto-elimination on placement, and fillLegalNotes', () => {
+  it('manages 9-bit notes: manual toggle, dynamic peer hiding on placement, and fillLegalNotes', () => {
     let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
 
-    // Cell 2 (R1C3) and Cell 3 (R1C4) are peers in Row 1; Cell 80 (R9C9) is given, Cell 72 (R9C1) is empty non-peer of Cell 2
+    // Cell 2 (R1C3) and Cell 5 (R1C6) are peers in Row 1 where digit 4 is puzzle-legal;
+    // Cell 73 (R9C2) is an empty non-peer of Cell 2 where digit 4 is also puzzle-legal.
     state = toggleNotesMode(state, true);
     state = tapCell(state, 2);
     state = pressDigit(state, 4);
-    state = toggleNote(state, 3, 4);
-    state = toggleNote(state, 3, 6);
-    state = toggleNote(state, 72, 4);
+    state = toggleNote(state, 5, 4);
+    state = toggleNote(state, 5, 6);
+    state = toggleNote(state, 73, 4);
 
-    expect((state.notes[2]! & DIGIT_BIT[4]!) !== 0).toBe(true);
-    expect((state.notes[3]! & DIGIT_BIT[4]!) !== 0).toBe(true);
-    expect((state.notes[72]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    let visible = getVisibleNotes(state.grid, state.notes);
+    expect((visible[2]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((visible[5]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((visible[73]! & DIGIT_BIT[4]!) !== 0).toBe(true);
 
-    // Place 4 at cell 2 -> clears cell 2 notes and peer cell 3's bit 4, keeps peer's bit 6 and non-peer cell 72's bit 4
+    // Place 4 at cell 2 -> dynamically hides cell 2 notes and peer cell 5's bit 4,
+    // keeps peer's bit 6 and non-peer cell 73's bit 4 visible
     state = toggleNotesMode(state, false);
     state = placeDigit(state, 2, 4);
-    expect(state.notes[2]).toBe(0);
-    expect((state.notes[3]! & DIGIT_BIT[4]!) === 0).toBe(true);
-    expect((state.notes[3]! & DIGIT_BIT[6]!) !== 0).toBe(true);
-    expect((state.notes[72]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    visible = getVisibleNotes(state.grid, state.notes);
+    expect(visible[2]).toBe(0);
+    expect((visible[5]! & DIGIT_BIT[4]!) === 0).toBe(true);
+    expect((visible[5]! & DIGIT_BIT[6]!) !== 0).toBe(true);
+    expect((visible[73]! & DIGIT_BIT[4]!) !== 0).toBe(true);
 
-    // fillLegalNotes populates every empty cell and clears all peers' placed digits
+    // fillLegalNotes visibly matches computeLegalCandidates(state.grid)
     state = fillLegalNotes(state);
-    expect(state.notes[2]).toBe(0); // filled cell has 0 notes
+    visible = getVisibleNotes(state.grid, state.notes);
+    expect(visible[2]).toBe(0); // filled cell displays 0 notes
     for (const peer of PEERS[2]!) {
       if (state.grid[peer] === 0) {
-        expect((state.notes[peer]! & DIGIT_BIT[4]!) === 0).toBe(true);
+        expect((visible[peer]! & DIGIT_BIT[4]!) === 0).toBe(true);
       }
     }
-    expect(state.notes[3]!).toBeGreaterThan(0);
+    expect(visible[5]!).toBeGreaterThan(0);
 
-    // Undo restores previous notes cleanly
+    // Undo restores previous visible notes cleanly
     const beforeFill = undo(state);
-    expect(beforeFill.notes[3]).toBe(DIGIT_BIT[6]);
+    expect(getCellVisibleNotes(beforeFill.grid, beforeFill.notes, 5)).toBe(DIGIT_BIT[6]);
+  });
+
+  it('restores own and peer candidates on erase/replace (Scheme C+), handles multi-conflict order independence, and guards hidden bits', () => {
+    let state = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    // Cell 2 (R1C3), Cell 5 (R1C6), Cell 6 (R1C7) are in Row 1; digit 4 is legal in all three.
+    // Cell 50 (R6C6) is in Col 6 (peer of Cell 5, non-peer of Cell 2); digit 4 is legal at Cell 50.
+    state = fillLegalNotes(state);
+    const initialVisible = getVisibleNotes(state.grid, state.notes);
+    expect((initialVisible[2]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((initialVisible[5]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((initialVisible[6]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((initialVisible[50]! & DIGIT_BIT[4]!) !== 0).toBe(true);
+
+    // 1. Manually eliminate candidate 4 from Cell 6 (logical elimination)
+    state = toggleNote(state, 6, 4);
+    expect((getCellVisibleNotes(state.grid, state.notes, 6) & DIGIT_BIT[4]!) === 0).toBe(true);
+
+    // 2. Place 4 at Cell 2 -> hides Cell 2 notes and peer Cell 5's bit 4
+    const beforePlaceVisible = getVisibleNotes(state.grid, state.notes);
+    state = placeDigit(state, 2, 4);
+    expect(getCellVisibleNotes(state.grid, state.notes, 2)).toBe(0);
+    expect((getCellVisibleNotes(state.grid, state.notes, 5) & DIGIT_BIT[4]!) === 0).toBe(true);
+
+    // 3. Erase Cell 2 -> restores Cell 2's own notes AND Cell 5's bit 4,
+    // while keeping Cell 6's manual elimination of 4 permanently removed!
+    state = eraseCell(state, 2);
+    expect(Array.from(getVisibleNotes(state.grid, state.notes))).toEqual(
+      Array.from(beforePlaceVisible),
+    );
+    expect((getCellVisibleNotes(state.grid, state.notes, 6) & DIGIT_BIT[4]!) === 0).toBe(true);
+
+    // 4. Second erase on now-empty Cell 2 wipes Cell 2's notes without affecting peers
+    state = eraseCell(state, 2);
+    expect(getCellVisibleNotes(state.grid, state.notes, 2)).toBe(0);
+    expect((getCellVisibleNotes(state.grid, state.notes, 5) & DIGIT_BIT[4]!) !== 0).toBe(true);
+
+    // 5. Multi-conflict order independence: place two 4s covering Cell 5 (Row 1 Cell 2 & Col 6 Cell 50)
+    state = fillLegalNotes(state);
+    const two4A = placeDigit(placeDigit(state, 2, 4), 50, 4);
+    expect((getCellVisibleNotes(two4A.grid, two4A.notes, 5) & DIGIT_BIT[4]!) === 0).toBe(true);
+    // Erase first placed (Cell 2) -> Cell 5 STILL hides 4 because Cell 50 has 4
+    const afterEraseFirst = eraseCell(two4A, 2);
+    expect((getCellVisibleNotes(afterEraseFirst.grid, afterEraseFirst.notes, 5) & DIGIT_BIT[4]!) === 0).toBe(true);
+    // Erase second placed (Cell 50) -> Cell 5 RESTORES 4!
+    const afterEraseBoth = eraseCell(afterEraseFirst, 50);
+    expect((getCellVisibleNotes(afterEraseBoth.grid, afterEraseBoth.notes, 5) & DIGIT_BIT[4]!) !== 0).toBe(true);
+    // Reverse erase order yields identical visible notes
+    const reverseEraseBoth = eraseCell(eraseCell(two4A, 50), 2);
+    expect(Array.from(getVisibleNotes(afterEraseBoth.grid, afterEraseBoth.notes))).toEqual(
+      Array.from(getVisibleNotes(reverseEraseBoth.grid, reverseEraseBoth.notes)),
+    );
+
+    // 6. Replacing digit directly releases old digit and hides new digit on peers
+    // At Cell 2 (R1C3), both 2 and 4 are legal; at Cell 5 (R1C6), both 2 and 4 are legal
+    let replaceState = placeDigit(state, 2, 4);
+    expect((getCellVisibleNotes(replaceState.grid, replaceState.notes, 5) & DIGIT_BIT[4]!) === 0).toBe(true);
+    expect((getCellVisibleNotes(replaceState.grid, replaceState.notes, 5) & DIGIT_BIT[2]!) !== 0).toBe(true);
+    replaceState = placeDigit(replaceState, 2, 2);
+    expect((getCellVisibleNotes(replaceState.grid, replaceState.notes, 5) & DIGIT_BIT[4]!) !== 0).toBe(true);
+    expect((getCellVisibleNotes(replaceState.grid, replaceState.notes, 5) & DIGIT_BIT[2]!) === 0).toBe(true);
+
+    // 7. Scheme C+: placing a wrong digit BEFORE clicking fillLegalNotes, then erasing it,
+    // still restores legal candidates on both the erased cell and its peers while keeping manual eliminations
+    let preFill = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    preFill = placeDigit(preFill, 2, 2); // wrong entry before filling candidates
+    preFill = fillLegalNotes(preFill);
+    expect(Array.from(getVisibleNotes(preFill.grid, preFill.notes))).toEqual(
+      Array.from(computeLegalCandidates(preFill.grid)),
+    );
+    // Manually eliminate candidate 6 on Cell 5
+    preFill = toggleNote(preFill, 5, 6);
+    // Erase the early mistaken digit 2 at Cell 2
+    preFill = eraseCell(preFill, 2);
+    const afterEarlyErase = getVisibleNotes(preFill.grid, preFill.notes);
+    expect(afterEarlyErase[2]).toBe(computeLegalCandidates(preFill.grid)[2]);
+    expect((afterEarlyErase[5]! & DIGIT_BIT[2]!) !== 0).toBe(true);
+    expect((afterEarlyErase[5]! & DIGIT_BIT[6]!) === 0).toBe(true);
+
+    // 8. toggleNote blocks peer-conflicting digits (no invisible bit flip, no phantom undo step)
+    const placed4 = placeDigit(state, 2, 4);
+    const blockedToggle = toggleNote(placed4, 5, 4);
+    expect(blockedToggle).toBe(placed4);
+    expect(blockedToggle.undoStack.length).toBe(placed4.undoStack.length);
+
+    // 9. Empty cell with ONLY hidden notes is a no-op on eraseCell (no phantom undo step)
+    let hiddenOnly = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 0 });
+    hiddenOnly = toggleNote(hiddenOnly, 5, 4);
+    hiddenOnly = placeDigit(hiddenOnly, 2, 4); // hides cell 5's only note (4)
+    expect(getCellVisibleNotes(hiddenOnly.grid, hiddenOnly.notes, 5)).toBe(0);
+    expect(hasAnyVisibleNotes(hiddenOnly.grid, hiddenOnly.notes)).toBe(false);
+    expect(eraseCell(hiddenOnly, 5)).toBe(hiddenOnly);
+    // toggleAllNotes sees 0 visible notes -> fills legal candidates instead of getting stuck clearing hidden bits
+    const toggledFill = toggleAllNotes(hiddenOnly);
+    expect(hasAnyVisibleNotes(toggledFill.grid, toggledFill.notes)).toBe(true);
+
+    // 10. clearAllNotes clears hidden notes too so erasing placed digits never resurrects cleared notes
+    const cleared = clearAllNotes(placed4);
+    const erasedAfterClear = eraseCell(cleared, 2);
+    expect(hasAnyVisibleNotes(erasedAfterClear.grid, erasedAfterClear.notes)).toBe(false);
+    expect(erasedAfterClear.notes.every((m) => m === 0)).toBe(true);
   });
 
   it('toggles all candidates in one click: fills when empty, clears all when any note exists, and supports Undo/Redo', () => {
@@ -250,6 +359,35 @@ describe('game-store', () => {
     state = placeDigit(state, 2, 5);
     const conflicts = Array.from(getErrorCells(state)).sort((a, b) => a - b);
     expect(conflicts).toEqual([0, 2]);
+  });
+
+  it('preserves hidden manual notes when a step hint eliminates a different digit', () => {
+    const entry: PackEntry = {
+      puzzle: '900000100048700000000030000150004000600000900000050003214000008003000007000006000',
+      maxTech: 'XYW',
+      score: 236,
+      flag: 'L',
+    };
+    const grid = '976000130348700000521030000150304000630000900480050003214073008863000007795006300';
+    let state = createGameState(entry, { kind: 'pack', tier: 'hard', puzzleIndex: 0 });
+    const r3c4 = 21;
+    const r3c1 = 18;
+    state = toggleNote(state, r3c4, 5);
+    for (let cell = 0; cell < grid.length; cell++) {
+      if (state.puzzle[cell] === 0 && grid[cell] !== '0') {
+        state = placeDigit(state, cell, Number(grid[cell]) as Digit);
+      }
+    }
+    expect(getCellVisibleNotes(state.grid, state.notes, r3c4)).toBe(0);
+    state = requestStepHint(state);
+    expect(state.activeHint).toMatchObject({
+      mode: 'step',
+      result: { step: { eliminations: expect.arrayContaining([{ cell: r3c4, digits: [8] }]) } },
+    });
+    state = applyActiveHint(state);
+    expect(state.notes[r3c4]).toBe(DIGIT_BIT[5]);
+    state = eraseCell(state, r3c1);
+    expect(getCellVisibleNotes(state.grid, state.notes, r3c4)).toBe(DIGIT_BIT[5]);
   });
 
   it('advances multi-step elimination -> placement hints without infinite loops and keeps preview pure', () => {
