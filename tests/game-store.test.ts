@@ -18,6 +18,7 @@ import {
   computeDailyStreaks,
   computeLegalCandidates,
   computeSolution,
+  createCompletedGameState,
   createEmptyPlayerStats,
   createGameState,
   eraseCell,
@@ -50,9 +51,14 @@ import {
   undo,
 } from '../src/web/state/game-store.ts';
 import {
+  clearDailyGameState,
   deserializeGameState,
+  loadDailyGameState,
+  loadGameState,
   loadSettings,
   loadStats,
+  saveDailyGameState,
+  saveGameState,
   saveMergedStats,
   saveSettings,
   saveStats,
@@ -1074,5 +1080,66 @@ describe('game-store', () => {
       inputMode: 'cell-first',
       errorMode: 'conflict',
     });
+  });
+
+  it('persists daily in-progress and completed snapshots independently from pack games', async () => {
+    const storage = new MemoryStorageAdapter();
+    const dateKey = '2026-12-15';
+
+    // Start daily game, place one cell, tick timer
+    let daily = createGameState(EASY_ENTRY, {
+      kind: 'daily',
+      tier: 'easy',
+      puzzleIndex: 0,
+      dateKey,
+    });
+    const firstEmpty = daily.puzzle.findIndex((v) => v === 0);
+    expect(firstEmpty).toBeGreaterThanOrEqual(0);
+    daily = placeDigit(daily, firstEmpty, daily.solution[firstEmpty]! as Digit);
+    daily = tickTimer(daily, 42);
+    await saveGameState(storage, daily);
+
+    // Switch to a regular pack game (overwriting KEY_GAME)
+    const packGame = createGameState(EASY_ENTRY, { kind: 'pack', tier: 'easy', puzzleIndex: 1 });
+    await saveGameState(storage, packGame);
+
+    // KEY_GAME now holds the pack game, while daily snapshot still preserves in-progress daily state
+    const activeLoaded = await loadGameState(storage);
+    expect(activeLoaded?.source.kind).toBe('pack');
+
+    const restoredPlaying = await loadDailyGameState(storage, dateKey);
+    expect(restoredPlaying).not.toBeNull();
+    expect(restoredPlaying!.source).toEqual(daily.source);
+    expect(restoredPlaying!.status).toBe('playing');
+    expect(restoredPlaying!.elapsedSec).toBe(42);
+    expect(restoredPlaying!.grid[firstEmpty]).toBe(daily.solution[firstEmpty]);
+
+    // A different day must not reuse yesterday's daily snapshot
+    expect(await loadDailyGameState(storage, '2026-12-16')).toBeNull();
+
+    // Completed daily state is also preserved separately after switching back to a pack game
+    const completedDaily: typeof daily = {
+      ...createCompletedGameState(daily),
+      elapsedSec: 125,
+      mistakes: 1,
+      hintsUsed: 2,
+    };
+    await saveDailyGameState(storage, completedDaily);
+    await saveGameState(storage, packGame);
+
+    const restoredWon = await loadDailyGameState(storage, dateKey);
+    expect(restoredWon).not.toBeNull();
+    expect(restoredWon!.status).toBe('won');
+    expect(restoredWon!.statsRecorded).toBe(true);
+    expect(restoredWon!.elapsedSec).toBe(125);
+    expect(restoredWon!.mistakes).toBe(1);
+    expect(restoredWon!.hintsUsed).toBe(2);
+    expect(gridToString(restoredWon!.grid)).toBe(gridToString(daily.solution));
+    expect(restoredWon!.selectedCell).toBeNull();
+    expect(restoredWon!.activeDigit).toBeNull();
+
+    // Clearing daily snapshot removes it cleanly
+    await clearDailyGameState(storage);
+    expect(await loadDailyGameState(storage, dateKey)).toBeNull();
   });
 });

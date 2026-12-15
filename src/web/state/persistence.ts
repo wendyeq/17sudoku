@@ -39,6 +39,7 @@ import {
 } from './solved-bitset.ts';
 
 export const KEY_GAME = 'game:v1';
+export const KEY_DAILY_GAME = 'daily-game:v1';
 export const KEY_SETTINGS = 'settings:v1';
 export const KEY_STATS = 'stats:v1';
 export const KEY_PLAYED = 'played:v1';
@@ -262,12 +263,40 @@ export function deserializeGameState(raw: unknown): GameState | null {
 }
 
 export async function saveGameState(storage: StorageAdapter, state: GameState): Promise<void> {
-  await storage.set(KEY_GAME, serializeGameState(state));
+  const serialized = serializeGameState(state);
+  if (state.source.kind === 'daily') {
+    await Promise.all([
+      storage.set(KEY_GAME, serialized),
+      storage.set(KEY_DAILY_GAME, serialized),
+    ]);
+    return;
+  }
+  await storage.set(KEY_GAME, serialized);
 }
 
 export async function loadGameState(storage: StorageAdapter): Promise<GameState | null> {
   const raw = await storage.get<unknown>(KEY_GAME);
   return deserializeGameState(raw);
+}
+
+export async function saveDailyGameState(storage: StorageAdapter, state: GameState): Promise<void> {
+  if (state.source.kind !== 'daily') return;
+  await storage.set(KEY_DAILY_GAME, serializeGameState(state));
+}
+
+export async function loadDailyGameState(
+  storage: StorageAdapter,
+  expectedDateKey?: string,
+): Promise<GameState | null> {
+  const raw = await storage.get<unknown>(KEY_DAILY_GAME);
+  const state = deserializeGameState(raw);
+  if (!state || state.source.kind !== 'daily') return null;
+  if (expectedDateKey && state.source.dateKey !== expectedDateKey) return null;
+  return state;
+}
+
+export async function clearDailyGameState(storage: StorageAdapter): Promise<void> {
+  await storage.remove(KEY_DAILY_GAME);
 }
 
 export async function saveSettings(storage: StorageAdapter, settings: GameSettings): Promise<void> {

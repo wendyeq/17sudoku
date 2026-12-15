@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import {
+  KEY_DAILY_GAME,
   KEY_GAME,
   KEY_PLAYED,
   KEY_PLAYED_V2,
@@ -36,6 +37,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       const storage = getWebStorage().stateStorage;
       await Promise.all([
         storage.remove(KEY_GAME),
+        storage.remove(KEY_DAILY_GAME),
         storage.remove(KEY_SETTINGS),
         storage.remove(KEY_STATS),
         storage.remove(KEY_PLAYED),

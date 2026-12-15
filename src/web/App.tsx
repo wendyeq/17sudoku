@@ -17,6 +17,7 @@ import {
   createEmptyPlayerStats,
   createGameStateWithSolution,
   dismissHint,
+  createCompletedGameState,
   eraseCell,
   mergePlayerStats,
   normalizePlayerStats,
@@ -61,6 +62,8 @@ import {
   KEY_SETTINGS,
   KEY_SOLVED_V1,
   KEY_STATS,
+  clearDailyGameState,
+  loadDailyGameState,
   loadDrillStats,
   loadGameState,
   loadPlayedProgress,
@@ -68,6 +71,7 @@ import {
   loadSolvedProgress,
   loadStats,
   resetSolvedProgress,
+  saveDailyGameState,
   saveDrillStats,
   saveGameState,
   saveMergedStats,
@@ -489,6 +493,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       overridePlayed?: PlayedProgress,
       excludeIndex?: number,
     ) => {
+      const currentBeforeSwitch = gameRef.current;
+      if (currentBeforeSwitch && currentBeforeSwitch.source.kind === 'daily') {
+        void saveDailyGameState(storage, currentBeforeSwitch);
+      }
+
       const seq = ++loadSeqRef.current;
       setLoading(true);
       setErrorMsg(null);
@@ -559,8 +568,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     if (
       current &&
       current.source.kind === 'daily' &&
-      current.source.dateKey === dateKey &&
-      current.status === 'playing'
+      current.source.dateKey === dateKey
     ) {
       return;
     }
@@ -569,6 +577,35 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setLoading(true);
     setErrorMsg(null);
     try {
+      const savedDaily = await loadDailyGameState(storage, dateKey);
+      if (seq !== loadSeqRef.current) return;
+
+      const activeSettings = settingsRef.current;
+      if (savedDaily) {
+        let synced = setErrorMode(
+          setInputMode(savedDaily, activeSettings.inputMode),
+          activeSettings.errorMode,
+        );
+        if (
+          synced.status === 'won' &&
+          (synced.selectedCell !== null || synced.activeDigit !== null)
+        ) {
+          synced = { ...synced, selectedCell: null, activeDigit: null };
+        }
+        prevGameStatusRef.current = synced.status;
+        resetWinCeremony();
+        setGame(synced);
+        if (synced.status === 'won') {
+          const curStats = statsRef.current;
+          void loadWinSummaryModule().then(({ buildWinSummary }) => {
+            if (seq === loadSeqRef.current) {
+              setWinTier(buildWinSummary(synced, curStats, EMPTY_WIN_CONTEXT).tier);
+            }
+          });
+        }
+        return;
+      }
+
       const mf = await loadManifest();
       if (seq !== loadSeqRef.current) return;
       if (mf !== manifestRef.current) {
@@ -586,7 +623,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       const baseEntry = pack.entries[selection.puzzleIndex]!;
       const dailyEntry = buildDailyEntry(baseEntry, selection.transformSeed);
 
-      const nextGame = createGameState(
+      const freshDaily = createGameState(
         dailyEntry,
         {
           kind: 'daily',
@@ -594,10 +631,21 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           puzzleIndex: selection.puzzleIndex,
           dateKey,
         },
-        { settings: settingsRef.current },
+        { settings: activeSettings },
       );
+      const alreadyCompletedToday = statsRef.current.daily.completedDates.includes(dateKey);
+      const nextGame = alreadyCompletedToday ? createCompletedGameState(freshDaily) : freshDaily;
+      prevGameStatusRef.current = nextGame.status;
       resetWinCeremony();
       setGame(nextGame);
+      if (nextGame.status === 'won') {
+        const curStats = statsRef.current;
+        void loadWinSummaryModule().then(({ buildWinSummary }) => {
+          if (seq === loadSeqRef.current) {
+            setWinTier(buildWinSummary(nextGame, curStats, EMPTY_WIN_CONTEXT).tier);
+          }
+        });
+      }
     } catch (err) {
       if (seq === loadSeqRef.current) {
         setErrorMsg((err as Error).message || '每日挑战加载失败');
@@ -607,7 +655,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         setLoading(false);
       }
     }
-  }, [resetWinCeremony]);
+  }, [storage, resetWinCeremony]);
 
   const loadDrillEndgame = useCallback(
     async (level: DrillLevel, advanceCursor = false) => {
@@ -1350,13 +1398,16 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       if (viewModeRef.current === 'drill') {
         return;
       }
+      if (gameRef.current && gameRef.current.source.kind === 'daily') {
+        void saveDailyGameState(storage, gameRef.current);
+      }
       if (drillRef.current) {
         setViewMode('drill');
         return;
       }
       void loadDrillEndgame(drillLevelRef.current, false);
     },
-    [loadDrillEndgame],
+    [storage, loadDrillEndgame],
   );
 
   const handleSelectDrillLevel = useCallback(
@@ -1406,6 +1457,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setSolvedProgress(emptySolved);
     void saveStats(storage, empty);
     void resetSolvedProgress(storage);
+    void clearDailyGameState(storage);
     showToast('已重置全部统计记录');
   }, [storage, showToast]);
 
