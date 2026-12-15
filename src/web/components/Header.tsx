@@ -7,11 +7,11 @@ import {
   type DrillState,
   type DrillStats,
 } from '../state/drill-meta.ts';
-import type { GameState, ResolvedTheme, ThemeMode } from '../state/board-state.ts';
+import type { GameState } from '../state/board-state.ts';
 import { TIER_LABELS } from '../state/tier-labels.ts';
 import { formatDuration } from '../utils/format.ts';
 import styles from './Header.module.css';
-import { BrandLogoIcon, CheckIcon, SettingsIcon, StatsIcon } from './Icons.tsx';
+import { BrandLogoIcon, CheckIcon, PauseIcon, SettingsIcon, StatsIcon } from './Icons.tsx';
 
 export interface HeaderProps {
   readonly game: GameState | null;
@@ -23,8 +23,6 @@ export interface HeaderProps {
   readonly drillStats: DrillStats;
   readonly dailyDateKey: string;
   readonly dailyCompleted: boolean;
-  readonly theme: ThemeMode;
-  readonly resolvedTheme: ResolvedTheme;
   readonly loading: boolean;
   readonly compactHeader?: boolean;
   readonly onSelectTier: (tier: DifficultyTier) => void;
@@ -32,18 +30,10 @@ export interface HeaderProps {
   readonly onOpenDrill: () => void;
   readonly onSelectDrillLevel: (level: DrillLevel) => void;
   readonly onNextDrill: () => void;
-  readonly onNewGame: () => void;
-  readonly onTogglePause: () => void;
-  readonly onCycleTheme: () => void;
+  readonly onPause: () => void;
   readonly onOpenStats: () => void;
   readonly onOpenSettings: () => void;
 }
-
-const THEME_LABEL: Record<ResolvedTheme, string> = {
-  eyecare: '护眼',
-  dark: '暗黑',
-  light: '亮色',
-};
 
 export function Header({
   game,
@@ -55,8 +45,6 @@ export function Header({
   drillStats,
   dailyDateKey,
   dailyCompleted,
-  theme,
-  resolvedTheme,
   loading,
   compactHeader = false,
   onSelectTier,
@@ -64,9 +52,7 @@ export function Header({
   onOpenDrill,
   onSelectDrillLevel,
   onNextDrill,
-  onNewGame,
-  onTogglePause,
-  onCycleTheme,
+  onPause,
   onOpenStats,
   onOpenSettings,
 }: HeaderProps) {
@@ -135,28 +121,6 @@ export function Header({
         <div className={styles.iconActions}>
           <button
             type="button"
-            className={`${styles.iconBtn} ${styles.themeBtn}`}
-            onClick={onCycleTheme}
-            aria-label={
-              theme === 'auto'
-                ? `${THEME_LABEL[resolvedTheme]}（切换主题，当前跟随系统）`
-                : `${THEME_LABEL[resolvedTheme]}（切换主题）`
-            }
-            title={
-              theme === 'auto'
-                ? `主题：跟随系统（当前：${THEME_LABEL[resolvedTheme]}）· 点击切换`
-                : `主题：${THEME_LABEL[resolvedTheme]} · 点击切换`
-            }
-          >
-            <span
-              className={styles.themeSwatch}
-              data-resolved={resolvedTheme}
-              aria-hidden="true"
-            />
-            <span className={styles.themePill}>{THEME_LABEL[resolvedTheme]}</span>
-          </button>
-          <button
-            type="button"
             className={styles.iconBtn}
             onClick={onOpenStats}
             aria-label="通关统计"
@@ -169,7 +133,7 @@ export function Header({
             className={styles.iconBtn}
             onClick={onOpenSettings}
             aria-label="偏好设置"
-            title="偏好设置"
+            title="偏好设置（含主题色切换）"
           >
             <SettingsIcon size={17} />
           </button>
@@ -224,14 +188,6 @@ export function Header({
               );
             })}
           </div>
-          <button
-            type="button"
-            className={styles.newGameBtn}
-            onClick={onNewGame}
-            disabled={loading}
-          >
-            新局
-          </button>
         </div>
       )}
 
@@ -268,23 +224,31 @@ export function Header({
             </>
           ) : (
             <>
-              <span className={styles.timer} aria-label="已用时间">
-                {formatDuration(game?.elapsedSec ?? 0)}
-              </span>
               {game?.status === 'won' ? (
-                <span className={styles.wonBadge} role="status">
-                  <CheckIcon size={11} />
-                  <span>已通关</span>
+                <>
+                  <span className={styles.timer} aria-label="已用时间">
+                    {formatDuration(game.elapsedSec)}
+                  </span>
+                  <span className={styles.wonBadge} role="status">
+                    <CheckIcon size={11} />
+                    <span>已通关</span>
+                  </span>
+                </>
+              ) : game?.isPaused ? (
+                <span className={styles.pausedStatus} role="status" aria-label="游戏已暂停">
+                  已暂停 · {formatDuration(game.elapsedSec)}
                 </span>
               ) : (
                 <button
                   type="button"
-                  className={styles.pauseBtn}
-                  onClick={onTogglePause}
+                  className={styles.timerPauseBtn}
+                  onClick={onPause}
                   disabled={!game || game.status !== 'playing'}
-                  aria-label={game?.isPaused ? '继续游戏' : '暂停游戏'}
+                  aria-label={`暂停游戏（已用时间 ${formatDuration(game?.elapsedSec ?? 0)}）`}
+                  title="暂停游戏 / 打开对局菜单 (P)"
                 >
-                  {game?.isPaused ? '继续' : '暂停'}
+                  <PauseIcon size={12} />
+                  <span className={styles.timerValue}>{formatDuration(game?.elapsedSec ?? 0)}</span>
                 </button>
               )}
             </>

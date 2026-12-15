@@ -352,6 +352,109 @@
   background: var(--accent-hover);
 }
 
+.pauseActions {
+  margin-top: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 244px;
+}
+
+.pauseActionBtn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pauseActionBtn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.pauseActionBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pauseActionDanger {
+  color: var(--error-text);
+  border-color: color-mix(in srgb, var(--error-ring) 32%, var(--border-subtle));
+  background: color-mix(in srgb, var(--error-bg) 42%, var(--bg-surface));
+}
+
+.pauseActionDanger:hover:not(:disabled) {
+  background: var(--error-bg);
+  border-color: var(--error-ring);
+}
+
+.pauseConfirm {
+  margin-top: 2px;
+  width: 100%;
+  max-width: 268px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--error-ring) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--error-bg) 48%, var(--bg-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pauseConfirmText {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--error-text);
+  line-height: 1.4;
+}
+
+.pauseConfirmActions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pauseConfirmCancel,
+.pauseConfirmOk {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pauseConfirmCancel {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.pauseConfirmCancel:hover {
+  background: var(--bg-surface-hover);
+}
+
+.pauseConfirmOk {
+  border: none;
+  background: var(--error-ring);
+  color: var(--text-inverse);
+}
+
+.pauseConfirmOk:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.pauseConfirmOk:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .pauseTip {
   margin-top: 10px;
   padding-top: 12px;

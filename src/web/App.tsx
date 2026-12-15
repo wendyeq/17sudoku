@@ -160,7 +160,6 @@ function sumTotalWins(stats: PlayerStats): number {
   );
 }
 
-const THEME_CYCLE: readonly ResolvedTheme[] = ['eyecare', 'dark', 'light'];
 const TIMER_SAVE_INTERVAL_SEC = 8;
 const HONOR_OVERLAY_DELAY_MS = 540;
 const EMPTY_PULSE_CELLS: ReadonlyMap<number, number> = new Map();
@@ -1319,15 +1318,6 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setSettings((prev) => ({ ...prev, theme }));
   }, []);
 
-  const handleCycleTheme = useCallback(() => {
-    setSettings((prev) => {
-      const current = resolveTheme(prev.theme, systemPrefersDark);
-      const idx = THEME_CYCLE.indexOf(current);
-      const nextTheme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]!;
-      return { ...prev, theme: nextTheme };
-    });
-  }, [systemPrefersDark]);
-
   const handleChangeErrorMode = useCallback((errorMode: ErrorCheckMode) => {
     setSettings((prev) => ({ ...prev, errorMode }));
     setGame((prev) => (prev ? setErrorMode(prev, errorMode) : prev));
@@ -1543,8 +1533,6 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           drillStats={drillStats}
           dailyDateKey={todayDateKey}
           dailyCompleted={dailyCompleted}
-          theme={settings.theme}
-          resolvedTheme={resolvedTheme}
           loading={loading}
           compactHeader={compactHeader}
           onSelectTier={handleSelectTier}
@@ -1555,11 +1543,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           onOpenDrill={handleOpenDrill}
           onSelectDrillLevel={handleSelectDrillLevel}
           onNextDrill={handleNextDrill}
-          onNewGame={handleNewGame}
-          onTogglePause={() =>
-            setGame((prev) => (prev ? setPaused(prev, !prev.isPaused) : prev))
-          }
-          onCycleTheme={handleCycleTheme}
+          onPause={() => setGame((prev) => (prev ? setPaused(prev, true) : prev))}
           onOpenStats={() => setOpenDialog('stats')}
           onOpenSettings={() => setOpenDialog('settings')}
         />
@@ -1736,8 +1720,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                   </Suspense>
                 ) : null
               }
+              loading={loading}
               onCellTap={(cell) => setGame((prev) => (prev ? tapCell(prev, cell) : prev))}
               onResume={() => setGame((prev) => (prev ? setPaused(prev, false) : prev))}
+              onRestartGame={handleRestartGame}
+              onNewGame={handleNewGame}
             />
 
             {game.activeHint && !game.isPaused ? (

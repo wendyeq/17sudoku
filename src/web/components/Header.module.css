@@ -76,12 +76,12 @@
 .iconActions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .iconBtn {
-  height: 30px;
-  min-width: 30px;
+  height: 32px;
+  min-width: 32px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -96,37 +96,6 @@
 .iconBtn:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
-}
-
-.themeBtn {
-  gap: 5px;
-  padding: 0 8px;
-}
-
-.themeSwatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  border: 1px solid var(--border-strong);
-}
-
-.themeSwatch[data-resolved='eyecare'] {
-  background: linear-gradient(135deg, #f3ebd6 0 48%, #276e57 52% 100%);
-}
-
-.themeSwatch[data-resolved='dark'] {
-  background: linear-gradient(135deg, #171e2b 0 48%, #5ba4ff 52% 100%);
-}
-
-.themeSwatch[data-resolved='light'] {
-  background: linear-gradient(135deg, #ffffff 0 48%, #1d5fd1 52% 100%);
-}
-
-.themePill {
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .tierRow {
@@ -243,25 +212,45 @@
   color: var(--text-primary);
 }
 
-.pauseBtn {
-  height: 24px;
-  padding: 0 8px;
+.timerPauseBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.pauseBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
   color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.pauseBtn:disabled {
+.timerPauseBtn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.timerPauseBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.timerValue {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pausedStatus {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .wonBadge {

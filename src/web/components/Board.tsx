@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   COL_OF,
   DIGIT_BIT,
@@ -32,8 +32,11 @@ export interface BoardProps {
   readonly pulseSeq?: number;
   readonly pauseTip?: PauseTip | null;
   readonly winOverlay?: ReactNode;
+  readonly loading?: boolean;
   readonly onCellTap: (cell: number) => void;
   readonly onResume: () => void;
+  readonly onRestartGame?: () => void;
+  readonly onNewGame?: () => void;
 }
 
 export function Board({
@@ -49,10 +52,30 @@ export function Board({
   pulseSeq = 0,
   pauseTip = null,
   winOverlay = null,
+  loading = false,
   onCellTap,
   onResume,
+  onRestartGame,
+  onNewGame,
 }: BoardProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const [pendingPauseAction, setPendingPauseAction] = useState<'restart' | 'new' | null>(null);
+
+  useEffect(() => {
+    if (!game.isPaused) {
+      setPendingPauseAction(null);
+    }
+  }, [game.isPaused, game.puzzle]);
+
+  const { filledCount, hasProgress } = useMemo(() => {
+    let filled = 0;
+    let hasNotes = false;
+    for (let i = 0; i < 81; i++) {
+      if (game.puzzle[i] === 0 && game.grid[i] !== 0) filled++;
+      if (game.notes[i] !== 0) hasNotes = true;
+    }
+    return { filledCount: filled, hasProgress: filled > 0 || hasNotes };
+  }, [game.grid, game.puzzle, game.notes]);
   const errorCells = useMemo(
     () => getErrorCells(game),
     [game.grid, game.puzzle, game.solution, game.errorMode],
@@ -286,6 +309,75 @@ export function Board({
             <button type="button" className={styles.resumeBtn} onClick={onResume}>
               继续游戏
             </button>
+            {onRestartGame || onNewGame ? (
+              pendingPauseAction ? (
+                <div className={styles.pauseConfirm} role="alertdialog" aria-label="确认对局操作">
+                  <p className={styles.pauseConfirmText}>
+                    {pendingPauseAction === 'restart'
+                      ? filledCount > 0
+                        ? `已填 ${filledCount} 格，确定清空并重玩本局？`
+                        : '确定清空笔记并重玩本局？'
+                      : filledCount > 0
+                        ? `已填 ${filledCount} 格，确定放弃并开始新局？`
+                        : '确定放弃当前进度并开始新局？'}
+                  </p>
+                  <div className={styles.pauseConfirmActions}>
+                    <button
+                      type="button"
+                      className={styles.pauseConfirmCancel}
+                      onClick={() => setPendingPauseAction(null)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.pauseConfirmOk}
+                      disabled={loading}
+                      onClick={() => {
+                        const action = pendingPauseAction;
+                        setPendingPauseAction(null);
+                        if (action === 'restart') {
+                          onRestartGame?.();
+                        } else {
+                          onNewGame?.();
+                        }
+                      }}
+                    >
+                      {pendingPauseAction === 'restart' ? '确认重玩' : '确认新局'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.pauseActions}>
+                  {onRestartGame ? (
+                    <button
+                      type="button"
+                      className={`${styles.pauseActionBtn} ${styles.pauseActionDanger}`}
+                      disabled={!hasProgress || loading}
+                      onClick={() => setPendingPauseAction('restart')}
+                    >
+                      重玩本局
+                    </button>
+                  ) : null}
+                  {onNewGame ? (
+                    <button
+                      type="button"
+                      className={styles.pauseActionBtn}
+                      disabled={loading}
+                      onClick={() => {
+                        if (hasProgress) {
+                          setPendingPauseAction('new');
+                        } else {
+                          onNewGame();
+                        }
+                      }}
+                    >
+                      开始新局
+                    </button>
+                  ) : null}
+                </div>
+              )
+            ) : null}
             {pauseTip ? (
               <aside className={styles.pauseTip} aria-label="数独小书签">
                 <span className={styles.pauseTipTag}>{pauseTip.tag}</span>
