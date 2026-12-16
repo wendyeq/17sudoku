@@ -14,6 +14,7 @@ export type TactileSoundCue =
   | 'error'
   | 'toggle-on'
   | 'toggle-off'
+  | 'start'
   | 'unit-complete'
   | 'win';
 
@@ -366,6 +367,23 @@ function scheduleBassSequence(
   }
 }
 
+const START_LEAD: readonly NoteEvent[] = [
+  { offset: 0.0, duration: 0.06, freq: NOTE.C5 },
+  { offset: 0.065, duration: 0.06, freq: NOTE.E5 },
+  { offset: 0.13, duration: 0.18, freq: NOTE.G5 },
+];
+
+const START_HARMONY: readonly NoteEvent[] = [
+  { offset: 0.0, duration: 0.06, freq: NOTE.G4 },
+  { offset: 0.065, duration: 0.06, freq: NOTE.C5 },
+  { offset: 0.13, duration: 0.18, freq: NOTE.E5 },
+];
+
+const START_BASS: readonly NoteEvent[] = [
+  { offset: 0.0, duration: 0.07, freq: NOTE.C4 },
+  { offset: 0.13, duration: 0.17, freq: NOTE.C4 },
+];
+
 const UNIT_COMPLETE_LEAD: readonly NoteEvent[] = [
   { offset: 0.03, duration: 0.062, freq: NOTE.E5 },
   { offset: 0.095, duration: 0.062, freq: NOTE.G5 },
@@ -536,6 +554,13 @@ export function playTactileSound(
           attackSec: 0.002,
           releaseSec: 0.016,
         });
+        break;
+      }
+
+      case 'start': {
+        scheduleVoiceSequence(eng, t, START_LEAD, '12.5', '25', 0.4);
+        scheduleVoiceSequence(eng, t, START_HARMONY, '25', '50', 0.22);
+        scheduleBassSequence(eng, t, START_BASS, 0.36);
         break;
       }
 

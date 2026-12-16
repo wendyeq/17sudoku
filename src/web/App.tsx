@@ -1613,9 +1613,18 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     [loadDrillEndgame],
   );
 
+  const playStartCue = useCallback(() => {
+    const soundEnabled = resolveSoundEnabled(settingsRef.current);
+    const hapticsEnabled = resolveHapticsEnabled(settingsRef.current);
+    unlockTactileAudio(soundEnabled);
+    playTactileSound('start', soundEnabled);
+    triggerHaptic('light', hapticsEnabled);
+  }, []);
+
   const handleNextDrill = useCallback(() => {
+    playStartCue();
     void loadDrillEndgame(drillLevelRef.current, true);
-  }, [loadDrillEndgame]);
+  }, [loadDrillEndgame, playStartCue]);
 
   const handleSelectTier = useCallback(
     (tier: DifficultyTier) => {
@@ -1630,6 +1639,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   );
 
   const handleNewGame = useCallback(() => {
+    playStartCue();
     if (!game) {
       void startTierGame('easy');
       return;
@@ -1637,12 +1647,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     const tier = game.source.tier;
     const excludeIdx = game.source.kind === 'pack' ? game.source.puzzleIndex : undefined;
     void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
-  }, [game, startTierGame]);
+  }, [game, startTierGame, playStartCue]);
 
   const handleRestartGame = useCallback(() => {
+    playStartCue();
     resetWinCeremony();
     setGame((prev) => (prev ? restartGame(prev) : prev));
-  }, [resetWinCeremony]);
+  }, [resetWinCeremony, playStartCue]);
 
   const handleResetStats = useCallback(() => {
     const empty = createEmptyPlayerStats();
