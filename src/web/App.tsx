@@ -98,6 +98,7 @@ import {
 import { getWebStorage } from './storage/adapter.ts';
 import { Board } from './components/Board.tsx';
 import { Header } from './components/Header.tsx';
+import { StatsDialog } from './components/StatsDialog.tsx';
 import { Keypad } from './components/Keypad.tsx';
 import type { ImportFeedback } from './components/SettingsDialog.tsx';
 import { detectCompletedPulses } from './utils/completion-pulse.ts';
@@ -141,9 +142,6 @@ const LazyHintBanner = lazy(() =>
 );
 const LazySettingsDialog = lazy(() =>
   import('./components/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
-);
-const LazyStatsDialog = lazy(() =>
-  import('./components/StatsDialog.tsx').then((m) => ({ default: m.StatsDialog })),
 );
 const LazyWinConfetti = lazy(() =>
   import('./components/WinConfetti.tsx').then((m) => ({ default: m.WinConfetti })),
@@ -1867,17 +1865,15 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       </main>
 
       {openDialog === 'stats' ? (
-        <Suspense fallback={null}>
-          <LazyStatsDialog
-            open
-            stats={stats}
-            todayDateKey={todayDateKey}
-            clue17SolvedCount={solvedProgress.clue17.length}
-            clue17TotalCount={manifest?.tiers.clue17.count ?? 1000}
-            onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
-            onResetStats={handleResetStats}
-          />
-        </Suspense>
+        <StatsDialog
+          open
+          stats={stats}
+          todayDateKey={todayDateKey}
+          clue17SolvedCount={solvedProgress.clue17.length}
+          clue17TotalCount={manifest?.tiers.clue17.count ?? 1000}
+          onClose={() => setOpenDialog((cur) => (cur === 'stats' ? null : cur))}
+          onResetStats={handleResetStats}
+        />
       ) : null}
 
       {openDialog === 'settings' ? (

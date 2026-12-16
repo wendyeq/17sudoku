@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { DIFFICULTY_TIERS } from '../../core/index.ts';
+import { DIFFICULTY_TIERS } from '../../core/constants.ts';
 import type { PlayerStats } from '../state/game-store.ts';
-import { TIER_LABELS } from '../state/techniques.ts';
+import { TIER_LABELS } from '../state/tier-labels.ts';
 import { formatDuration, formatPercent } from '../utils/format.ts';
 import { DailyCalendar } from './DailyCalendar.tsx';
 import { ModalDialog } from './ModalDialog.tsx';
