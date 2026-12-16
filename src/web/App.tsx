@@ -1606,13 +1606,6 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     [storage, loadDrillEndgame],
   );
 
-  const handleSelectDrillLevel = useCallback(
-    (level: DrillLevel) => {
-      void loadDrillEndgame(level, false);
-    },
-    [loadDrillEndgame],
-  );
-
   const playStartCue = useCallback(() => {
     const soundEnabled = resolveSoundEnabled(settingsRef.current);
     const hapticsEnabled = resolveHapticsEnabled(settingsRef.current);
@@ -1621,6 +1614,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     triggerHaptic('light', hapticsEnabled);
   }, []);
 
+  const handleSelectDrillLevel = useCallback(
+    (level: DrillLevel) => {
+      playStartCue();
+      void loadDrillEndgame(level, false);
+    },
+    [loadDrillEndgame, playStartCue],
+  );
+
   const handleNextDrill = useCallback(() => {
     playStartCue();
     void loadDrillEndgame(drillLevelRef.current, true);
@@ -1628,6 +1629,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
   const handleSelectTier = useCallback(
     (tier: DifficultyTier) => {
+      playStartCue();
       setViewMode('game');
       const excludeIdx =
         game && game.source.kind === 'pack' && game.source.tier === tier
@@ -1635,7 +1637,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           : undefined;
       void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
     },
-    [game, startTierGame],
+    [game, startTierGame, playStartCue],
   );
 
   const handleNewGame = useCallback(() => {
@@ -1804,6 +1806,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           compactHeader={compactHeader}
           onSelectTier={handleSelectTier}
           onStartDaily={() => {
+            if (dailyCompleted) {
+              const soundEnabled = resolveSoundEnabled(settingsRef.current);
+              unlockTactileAudio(soundEnabled);
+              playTactileSound('tap', soundEnabled);
+              triggerHaptic('light', resolveHapticsEnabled(settingsRef.current));
+            } else {
+              playStartCue();
+            }
             setViewMode('game');
             void startDailyGame();
           }}
