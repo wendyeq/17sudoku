@@ -17,11 +17,14 @@ import {
   type PlayerStats,
 } from '../src/web/state/game-store.ts';
 import {
+  KEY_DRILL_STATS,
   KEY_GAME,
   KEY_SETTINGS,
+  KEY_SOLVED_V1,
   KEY_STATS,
   serializeGameState,
 } from '../src/web/state/persistence.ts';
+import { serializeSolvedV1 } from '../src/web/state/solved-bitset.ts';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, '..');
@@ -30,6 +33,7 @@ const STORE_DIR = resolve(REPO_ROOT, 'store-assets');
 const RAW_DIR = resolve(STORE_DIR, '.raw-ui');
 const ICON_128 = resolve(REPO_ROOT, 'public-ext/icons/icon-128.png');
 const ICON_16 = resolve(REPO_ROOT, 'public-ext/icons/icon-16.png');
+const APP_VERSION = (JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -196,7 +200,8 @@ function buildChromeShimScript(seedLocal: Record<string, unknown>, seedSync: Rec
     }
     window.chrome = {
       runtime: {
-        getURL(path) { return new URL(path.replace(/^\\/+/, ''), window.location.origin + '/').href; }
+        getURL(path) { return new URL(path.replace(/^\\/+/, ''), window.location.origin + '/').href; },
+        getManifest() { return { version: ${JSON.stringify(APP_VERSION)} }; }
       },
       storage: {
         local: makeArea(localStore),
@@ -262,7 +267,7 @@ async function captureScenario(
 }
 
 function generateDailyDates(): string[] {
-  // 21-day streak (Oct 28 .. Nov 17) + 3 extra days + 12-day current streak (Dec 2 .. Dec 13) = 36 completed dates
+  // 21-day best streak (Oct 28 .. Nov 17) + 3 extra days + 12-day current streak (Dec 5 .. Dec 16) = 36 completed dates
   const dates: string[] = [];
   const pushRange = (startIso: string, count: number) => {
     const base = new Date(`${startIso}T12:00:00Z`);
@@ -273,7 +278,7 @@ function generateDailyDates(): string[] {
   };
   pushRange('2026-10-28', 21);
   pushRange('2026-11-22', 3);
-  pushRange('2026-12-02', 12);
+  pushRange('2026-12-05', 12);
   return dates;
 }
 
@@ -362,13 +367,29 @@ async function captureAllRealUi(chromeBin: string): Promise<void> {
     },
   };
 
+  const demoSolvedV1 = serializeSolvedV1({
+    clue17: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  });
+
+  const demoDrillStats = {
+    todayDateKey: '2026-12-16',
+    todaySolved: 6,
+    currentStreak: 4,
+    bestStreak: 9,
+    totalSolved: 28,
+    firstTrySolved: 23,
+  };
+
   const makeSettings = (
     theme: GameSettings['theme'],
     inputMode: GameSettings['inputMode'] = 'cell-first',
+    extra: Partial<GameSettings> = {},
   ): GameSettings => ({
     ...DEFAULT_SETTINGS,
     theme,
     inputMode,
+    soundEnabled: true,
+    ...extra,
   });
 
   const server = await startStaticServer(DIST_EXT);
@@ -378,68 +399,89 @@ async function captureAllRealUi(chromeBin: string): Promise<void> {
       name: 'panel-eyecare-active',
       width: 400,
       height: 706,
-      seedLocal: { [KEY_GAME]: serializeGameState(stActive) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('eyecare'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stActive), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('eyecare'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
     });
 
-    // Exact height (700px) fits Header + Full Board + Full HintBanner cleanly with zero half-clipped keypad!
+    // Exact height (704px) fits Header + Full Board + Full HintBanner cleanly with zero half-clipped keypad!
     await captureScenario(port, server.url, {
       name: 'panel-hint-step',
       width: 400,
       height: 704,
-      seedLocal: { [KEY_GAME]: serializeGameState(stHint) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('eyecare'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stHint), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: {
+        [KEY_SETTINGS]: makeSettings('eyecare', 'cell-first', { hintStyle: 'classic' }),
+        [KEY_STATS]: demoStats,
+        [KEY_SOLVED_V1]: demoSolvedV1,
+      },
       afterLoadJs: `(() => {
         const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('提示一步'));
         btn?.click();
       })()`,
-      waitMs: 400,
+      waitMs: 450,
     });
 
     await captureScenario(port, server.url, {
       name: 'panel-clue17-notes',
       width: 400,
       height: 706,
-      seedLocal: { [KEY_GAME]: serializeGameState(stClue17) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('light', 'digit-first'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stClue17), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('light', 'digit-first'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
     });
 
     await captureScenario(port, server.url, {
       name: 'panel-dark-active',
       width: 400,
       height: 706,
-      seedLocal: { [KEY_GAME]: serializeGameState(stDark) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stDark), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
+    });
+
+    await captureScenario(port, server.url, {
+      name: 'panel-dark-dojo',
+      width: 400,
+      height: 706,
+      seedLocal: { [KEY_GAME]: serializeGameState(stDark), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
+      afterLoadJs: `(async () => {
+        const btn = document.querySelector('button[aria-label="双值格反证道场"]');
+        btn?.click();
+        for (let i = 0; i < 40; i++) {
+          if (document.body.textContent?.includes('道场 #')) break;
+          await new Promise(r => setTimeout(r, 100));
+        }
+      })()`,
+      waitMs: 400,
     });
 
     await captureScenario(port, server.url, {
       name: 'panel-light-active',
       width: 400,
       height: 706,
-      seedLocal: { [KEY_GAME]: serializeGameState(stActive) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('light'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stActive), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('light'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
     });
 
-    // Height 824 fits all 4 tier cards in StatsDialog completely unclipped
+    // StatsDialog showing Daily Check-in Calendar + Streaks + Tier cards cleanly
     await captureScenario(port, server.url, {
       name: 'panel-stats-dialog',
       width: 400,
       height: 824,
-      seedLocal: { [KEY_GAME]: serializeGameState(stActive) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('eyecare'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stActive), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('eyecare'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
       afterLoadJs: `(() => {
         document.querySelector('button[aria-label="通关统计"]')?.click();
       })()`,
-      waitMs: 350,
+      waitMs: 400,
     });
 
-    // SettingsDialog scrolled cleanly to align the "纠错模式" section at the top with full bottom visibility
+    // SettingsDialog scrolled cleanly to align "提示风格" & "按键音效" & "进度备份与迁移"
     await captureScenario(port, server.url, {
       name: 'panel-settings-dialog',
       width: 400,
       height: 786,
-      seedLocal: { [KEY_GAME]: serializeGameState(stDark) },
-      seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats },
+      seedLocal: { [KEY_GAME]: serializeGameState(stDark), [KEY_DRILL_STATS]: demoDrillStats },
+      seedSync: { [KEY_SETTINGS]: makeSettings('dark'), [KEY_STATS]: demoStats, [KEY_SOLVED_V1]: demoSolvedV1 },
       afterLoadJs: `(() => {
         document.querySelector('button[aria-label="偏好设置"]')?.click();
         setTimeout(() => {
@@ -447,9 +489,9 @@ async function captureAllRealUi(chromeBin: string): Promise<void> {
           if (!dialog) return;
           const scroller = Array.from(dialog.querySelectorAll('*')).find(el => el.scrollHeight > el.clientHeight);
           if (!scroller) return;
-          const errGroup = Array.from(scroller.children).find(el => el.textContent?.includes('纠错模式'));
-          if (errGroup instanceof HTMLElement) {
-            scroller.scrollTop = Math.max(0, errGroup.offsetTop - 8);
+          const targetGroup = Array.from(scroller.children).find(el => el.textContent?.includes('提示风格'));
+          if (targetGroup instanceof HTMLElement) {
+            scroller.scrollTop = Math.max(0, targetGroup.offsetTop - 8);
           } else {
             scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
           }
@@ -597,7 +639,7 @@ function buildSlide01Html(): string {
   /* Realistic Chrome Browser Window with Side Panel */
   .browser {
     flex: 1;
-    height: 704px;
+    height: 690px;
     background: #ffffff;
     border-radius: 18px;
     border: 1px solid rgba(35, 38, 34, 0.14);
@@ -759,8 +801,8 @@ function buildSlide01Html(): string {
       <p class="sub">点击工具栏图标即开即玩，不跳转标签、不遮挡正文；切走页面自动暂停计时并保存盘面。</p>
       <div class="highlights">
         <div class="hl-item"><span class="hl-dot"></span><span class="hl-text">伴随式浏览器侧边栏，随手打开随手收起</span></div>
-        <div class="hl-item"><span class="hl-dot"></span><span class="hl-text">内置 4,000 道纯逻辑题库，断网也能畅玩</span></div>
-        <div class="hl-item"><span class="hl-dot"></span><span class="hl-text">亮色 / 暗黑 / 护眼暖纸，久看不累眼</span></div>
+        <div class="hl-item"><span class="hl-dot"></span><span class="hl-text">内置 4,000 道纯逻辑题库 + 双值格反证道场</span></div>
+        <div class="hl-item"><span class="hl-dot"></span><span class="hl-text">护眼 / 暗黑 / 亮色三套主题 + NES 8-bit 合成音效</span></div>
       </div>
     </div>
 
@@ -917,9 +959,9 @@ function buildSlide02Html(): string {
   }
   </style></head><body>
     <div class="left">
-      <div class="pill">真 · 逐步人类逻辑教学 · 覆盖 L1–L10 技巧</div>
+      <div class="pill">真 · 逐步逻辑教学 · L1–L10 + 因果反证链</div>
       <h1>不止直接给答案<br/><span class="accent">更教你下一步推理</span></h1>
-      <p class="sub">卡壳时点击「提示一步」，从唯一余数到区块排除、数对、三数组与 X-Wing，直接在棋盘高亮拆解完整逻辑。</p>
+      <p class="sub">卡壳时点击「提示一步」，支持双值格因果反证链与 L1–L10 经典技巧，直接在棋盘高亮拆解完整逻辑。</p>
       <div class="legend-list">
         <div class="legend">
           <div class="swatch sw-purple">焦</div>
@@ -932,7 +974,7 @@ function buildSlide02Html(): string {
           <div class="swatch sw-red">消</div>
           <div>
             <div class="leg-title">红色 · 逻辑消元格</div>
-            <div class="leg-desc">精准划去可排除的冗余候选数，支持一键「应用消元并继续」</div>
+            <div class="leg-desc">精准划去可排除的冗余候选数，支持一键「应用消元」</div>
           </div>
         </div>
         <div class="legend">
@@ -1184,8 +1226,8 @@ function buildSlide04Html(): string {
   </style></head><body>
     <div class="top">
       <div>
-        <h1>三套舒缓主题，<span class="accent">每日一题稳步进阶</span></h1>
-        <p class="sub">自动跟随系统外观在护眼暖纸与暗黑间切换，完整记录每日连胜打卡与四档最快通关成绩。</p>
+        <h1>三套主题、<span class="accent">每日月历与反证道场</span></h1>
+        <p class="sub">自动跟随系统在护眼暖纸与暗黑间切换，记录每日打卡月历与连胜，内置残局反证道场专项训练。</p>
       </div>
       <div class="theme-pills">
         <div class="tp"><span class="sw sw-eye"></span>护眼暖纸</div>
@@ -1202,7 +1244,7 @@ function buildSlide04Html(): string {
         <img src="file://${RAW_DIR}/panel-stats-dialog.png" />
       </div>
       <div class="shot-card shot-side">
-        <img src="file://${RAW_DIR}/panel-dark-active.png" />
+        <img src="file://${RAW_DIR}/panel-dark-dojo.png" />
       </div>
     </div>
   </body></html>`;
@@ -1320,9 +1362,9 @@ function buildSlide05Html(): string {
           <div class="tcard-desc">随时导出备份文件，换机导入自动合并进度</div>
         </div>
         <div class="tcard">
-          <div class="tcard-kicker">全键盘操控</div>
-          <div class="tcard-title">桌面级顺手体验</div>
-          <div class="tcard-desc">方向键、1–9、N/M/P/H 与 Cmd+Z 全套快捷键</div>
+          <div class="tcard-kicker">全键盘 &amp; 8-bit 音效</div>
+          <div class="tcard-title">桌面级顺手与清脆反馈</div>
+          <div class="tcard-desc">全套快捷键 + 红白机 8-bit 实时合成音效，可随时静音</div>
         </div>
       </div>
     </div>
