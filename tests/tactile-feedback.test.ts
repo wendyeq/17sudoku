@@ -25,7 +25,11 @@ import {
 } from '../src/web/utils/cell-feedback.ts';
 import type { DrillState } from '../src/web/state/drill-meta.ts';
 import { triggerHaptic } from '../src/web/utils/haptics.ts';
-import { playTactileSound, unlockTactileAudio } from '../src/web/utils/tactile-audio.ts';
+import {
+  __resetTactileAudioForTests,
+  playTactileSound,
+  unlockTactileAudio,
+} from '../src/web/utils/tactile-audio.ts';
 
 const SAMPLE_ENTRY: PackEntry = {
   puzzle:
@@ -365,5 +369,293 @@ describe('haptics & tactile audio safe fallbacks', () => {
     expect(() => unlockTactileAudio(true)).not.toThrow();
     expect(() => playTactileSound('place', true, { comboStep: 1 })).not.toThrow();
     expect(() => playTactileSound('win', false)).not.toThrow();
+  });
+});
+
+describe('tactile audio backgrounding and interruption recovery', () => {
+  type FakeAudioState = 'suspended' | 'running' | 'closed' | 'interrupted';
+
+  interface FakeAudioContextInstance {
+    state: FakeAudioState;
+    currentTime: number;
+    sampleRate: number;
+    destination: object;
+    oscillatorStarts: number[];
+    resumeCalls: number;
+    closeCalls: number;
+    resumeImpl: () => Promise<void>;
+    emitStateChange: () => void;
+    resume: () => Promise<void>;
+    close: () => Promise<void>;
+    addEventListener: (type: string, fn: () => void) => void;
+    removeEventListener: (type: string, fn: () => void) => void;
+    createBiquadFilter: () => unknown;
+    createGain: () => unknown;
+    createPeriodicWave: () => unknown;
+    createBuffer: (channels: number, length: number) => unknown;
+    createOscillator: () => unknown;
+    createBufferSource: () => unknown;
+  }
+
+  function setupMockBrowserAudio(initialState: FakeAudioState = 'running') {
+    const contexts: FakeAudioContextInstance[] = [];
+    const docListeners = new Map<string, Set<() => void>>();
+    const winListeners = new Map<string, Set<() => void>>();
+    let nextInitialState: FakeAudioState = initialState;
+
+    const makeAudioParam = () => ({
+      value: 0,
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    });
+
+    class FakeAudioContext implements FakeAudioContextInstance {
+      state: FakeAudioState = nextInitialState;
+      currentTime = 1.0;
+      sampleRate = 44100;
+      destination = {};
+      oscillatorStarts: number[] = [];
+      resumeCalls = 0;
+      closeCalls = 0;
+      private stateListeners = new Set<() => void>();
+
+      resumeImpl = async () => {
+        this.state = 'running';
+      };
+
+      constructor() {
+        contexts.push(this);
+      }
+
+      emitStateChange() {
+        for (const fn of this.stateListeners) fn();
+      }
+
+      resume = () => {
+        this.resumeCalls += 1;
+        return this.resumeImpl();
+      };
+
+      close = async () => {
+        this.closeCalls += 1;
+        this.state = 'closed';
+        this.emitStateChange();
+      };
+
+      addEventListener = (type: string, fn: () => void) => {
+        if (type === 'statechange') this.stateListeners.add(fn);
+      };
+
+      removeEventListener = (type: string, fn: () => void) => {
+        if (type === 'statechange') this.stateListeners.delete(fn);
+      };
+
+      createBiquadFilter = () => ({
+        type: 'lowpass',
+        frequency: makeAudioParam(),
+        Q: makeAudioParam(),
+        connect: vi.fn(),
+      });
+
+      createGain = () => ({
+        gain: makeAudioParam(),
+        connect: vi.fn(),
+      });
+
+      createPeriodicWave = () => ({});
+
+      createBuffer = (_channels: number, length: number) => ({
+        getChannelData: () => new Float32Array(length),
+      });
+
+      createOscillator = () => ({
+        type: 'sine',
+        frequency: makeAudioParam(),
+        detune: makeAudioParam(),
+        setPeriodicWave: vi.fn(),
+        connect: vi.fn(),
+        start: (when = 0) => {
+          this.oscillatorStarts.push(when);
+        },
+        stop: vi.fn(),
+      });
+
+      createBufferSource = () => ({
+        buffer: null,
+        loop: false,
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+    }
+
+    const mockDoc = {
+      hidden: false,
+      addEventListener: (type: string, fn: () => void) => {
+        const set = docListeners.get(type) ?? new Set<() => void>();
+        set.add(fn);
+        docListeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        docListeners.get(type)?.delete(fn);
+      },
+    };
+
+    const mockWin = {
+      AudioContext: FakeAudioContext,
+      addEventListener: (type: string, fn: () => void) => {
+        const set = winListeners.get(type) ?? new Set<() => void>();
+        set.add(fn);
+        winListeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        winListeners.get(type)?.delete(fn);
+      },
+    };
+
+    vi.stubGlobal('document', mockDoc);
+    vi.stubGlobal('window', mockWin);
+
+    return {
+      contexts,
+      setNextInitialState: (state: FakeAudioState) => {
+        nextInitialState = state;
+      },
+      setHidden: (hidden: boolean) => {
+        mockDoc.hidden = hidden;
+        for (const fn of docListeners.get('visibilitychange') ?? []) fn();
+      },
+      dispatchWindowEvent: (type: 'pagehide' | 'pageshow') => {
+        for (const fn of winListeners.get(type) ?? []) fn();
+      },
+    };
+  }
+
+  afterEach(() => {
+    __resetTactileAudioForTests();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('recreates AudioContext and plays start cue after backgrounding and returning', () => {
+    const env = setupMockBrowserAudio('running');
+
+    // Initial play session
+    unlockTactileAudio(true);
+    playTactileSound('place', true);
+    expect(env.contexts).toHaveLength(1);
+    const firstCtx = env.contexts[0]!;
+    expect(firstCtx.oscillatorStarts.length).toBeGreaterThan(0);
+
+    // Put webpage in background (e.g. switch to desktop / other apps); iOS sets state to 'interrupted'
+    env.setHidden(true);
+    firstCtx.state = 'interrupted';
+    firstCtx.emitStateChange();
+
+    // Return to page and click "开始新局"
+    env.setHidden(false);
+    unlockTactileAudio(true);
+    playTactileSound('start', true);
+
+    expect(env.contexts).toHaveLength(2);
+    expect(firstCtx.closeCalls).toBe(1);
+    const secondCtx = env.contexts[1]!;
+    expect(secondCtx.oscillatorStarts.length).toBeGreaterThan(0);
+  });
+
+  it('recovers from zombie running AudioContext after backgrounding via pagehide', () => {
+    const env = setupMockBrowserAudio('running');
+
+    playTactileSound('tap', true);
+    expect(env.contexts).toHaveLength(1);
+    const firstCtx = env.contexts[0]!;
+
+    // Page goes to background; state still claims 'running' (iOS Safari zombie AudioContext bug)
+    env.dispatchWindowEvent('pagehide');
+    env.dispatchWindowEvent('pageshow');
+
+    // Clicking "开始新局" should still recreate the context and play sound
+    unlockTactileAudio(true);
+    playTactileSound('start', true);
+
+    expect(env.contexts).toHaveLength(2);
+    expect(firstCtx.closeCalls).toBe(1);
+    expect(env.contexts[1]!.oscillatorStarts.length).toBeGreaterThan(0);
+  });
+
+  it('waits for async resume() before scheduling notes when context is suspended', async () => {
+    const env = setupMockBrowserAudio('suspended');
+
+    let resolveResume!: () => void;
+    const resumeDone = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+
+    // Create context first via unlock
+    unlockTactileAudio(true);
+    const ctx = env.contexts[0]!;
+    ctx.state = 'suspended';
+    ctx.resumeImpl = () =>
+      resumeDone.then(() => {
+        ctx.state = 'running';
+        ctx.currentTime = 2.5;
+      });
+
+    playTactileSound('start', true);
+    // Should not schedule while still suspended
+    expect(ctx.oscillatorStarts).toHaveLength(0);
+
+    resolveResume();
+    await resumeDone;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Scheduled using fresh post-resume currentTime
+    expect(ctx.oscillatorStarts.length).toBeGreaterThan(0);
+    expect(ctx.oscillatorStarts[0]).toBeCloseTo(2.502, 3);
+  });
+
+  it('resumes and plays when AudioContext is in WebKit interrupted state without visibilitychange', async () => {
+    const env = setupMockBrowserAudio('running');
+
+    playTactileSound('tap', true);
+    const ctx = env.contexts[0]!;
+    const beforeCount = ctx.oscillatorStarts.length;
+
+    // Simulate OS interruption (e.g. Siri / phone call) without firing statechange
+    ctx.state = 'interrupted';
+    playTactileSound('start', true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(ctx.resumeCalls).toBe(1);
+    expect(ctx.state).toBe('running');
+    expect(ctx.oscillatorStarts.length).toBeGreaterThan(beforeCount);
+  });
+
+  it('recreates AudioContext when previous context is closed or resume rejects', async () => {
+    const env = setupMockBrowserAudio('running');
+
+    playTactileSound('tap', true);
+    const firstCtx = env.contexts[0]!;
+
+    // Simulate OS closing the context
+    firstCtx.state = 'closed';
+    playTactileSound('start', true);
+    expect(env.contexts).toHaveLength(2);
+    expect(env.contexts[1]!.oscillatorStarts.length).toBeGreaterThan(0);
+
+    // Simulate resume() rejecting on the second context
+    const secondCtx = env.contexts[1]!;
+    secondCtx.state = 'interrupted';
+    secondCtx.resumeImpl = () => Promise.reject(new Error('interrupted'));
+    playTactileSound('tap', true);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Next user gesture recreates cleanly
+    unlockTactileAudio(true);
+    playTactileSound('start', true);
+    expect(env.contexts).toHaveLength(3);
+    expect(env.contexts[2]!.oscillatorStarts.length).toBeGreaterThan(0);
   });
 });

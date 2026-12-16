@@ -43,6 +43,7 @@ interface AudioEngine {
   readonly filter: BiquadFilterNode;
   readonly pulses: Record<DutyCycle, PeriodicWave>;
   readonly noiseBuffer: AudioBuffer;
+  readonly detachStateListener?: () => void;
 }
 
 // C-major pitch table (A4 = 440 Hz)
@@ -77,6 +78,138 @@ const LOWPASS_CUTOFF_HZ = 4200;
 const MASTER_VOLUME = 0.24;
 
 let engine: AudioEngine | null = null;
+let needsRecovery = false;
+let detachLifecycleListeners: (() => void) | null = null;
+
+function isContextClosed(ctx: AudioContext): boolean {
+  return ctx.state === 'closed';
+}
+
+function isContextRunning(ctx: AudioContext): boolean {
+  return ctx.state === 'running';
+}
+
+function disposeEngine(target: AudioEngine | null): void {
+  if (!target) return;
+  try {
+    target.detachStateListener?.();
+  } catch {
+    // Ignore listener cleanup errors
+  }
+  if (engine === target) {
+    engine = null;
+  }
+  try {
+    if (!isContextClosed(target.ctx) && typeof target.ctx.close === 'function') {
+      void Promise.resolve(target.ctx.close()).catch(() => {});
+    }
+  } catch {
+    // Ignore close errors on already-torn-down contexts
+  }
+}
+
+function ensureLifecycleListeners(): void {
+  if (detachLifecycleListeners) return;
+
+  const cleanups: (() => void)[] = [];
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (engine) {
+          needsRecovery = true;
+        }
+        return;
+      }
+      if (engine && !isContextClosed(engine.ctx) && !isContextRunning(engine.ctx)) {
+        try {
+          void Promise.resolve(engine.ctx.resume()).catch(() => {
+            needsRecovery = true;
+          });
+        } catch {
+          needsRecovery = true;
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    cleanups.push(() => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    });
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onPageHide = () => {
+      if (engine) {
+        needsRecovery = true;
+      }
+    };
+    const onPageShow = () => {
+      if (engine && !isContextClosed(engine.ctx) && !isContextRunning(engine.ctx)) {
+        try {
+          void Promise.resolve(engine.ctx.resume()).catch(() => {
+            needsRecovery = true;
+          });
+        } catch {
+          needsRecovery = true;
+        }
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    cleanups.push(() => {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    });
+  }
+
+  if (cleanups.length > 0) {
+    detachLifecycleListeners = () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+      detachLifecycleListeners = null;
+    };
+  }
+}
+
+function resumeContext(eng: AudioEngine): Promise<boolean> {
+  if (isContextRunning(eng.ctx)) return Promise.resolve(true);
+  if (isContextClosed(eng.ctx)) {
+    if (engine === eng) needsRecovery = true;
+    return Promise.resolve(false);
+  }
+  try {
+    return Promise.resolve(eng.ctx.resume())
+      .then(() => {
+        const running = engine === eng && isContextRunning(eng.ctx);
+        if (!running && engine === eng) {
+          needsRecovery = true;
+        }
+        return running;
+      })
+      .catch(() => {
+        if (engine === eng) {
+          needsRecovery = true;
+        }
+        return false;
+      });
+  } catch {
+    if (engine === eng) {
+      needsRecovery = true;
+    }
+    return Promise.resolve(false);
+  }
+}
+
+/**
+ * Internal test helper to reset singleton Web Audio state and lifecycle listeners.
+ * @internal
+ */
+export function __resetTactileAudioForTests(): void {
+  disposeEngine(engine);
+  needsRecovery = false;
+  detachLifecycleListeners?.();
+}
 
 function getAudioContextConstructor(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -125,12 +258,20 @@ function createSteppedNoiseBuffer(ctx: AudioContext, durationSec = 0.25): AudioB
   return buffer;
 }
 
-function ensureEngine(): AudioEngine | null {
-  if (engine) return engine;
+function ensureEngine(options?: { readonly recover?: boolean }): AudioEngine | null {
+  if (engine) {
+    if (isContextClosed(engine.ctx) || (options?.recover && needsRecovery)) {
+      disposeEngine(engine);
+      needsRecovery = false;
+    } else {
+      return engine;
+    }
+  }
   const Ctor = getAudioContextConstructor();
   if (!Ctor) return null;
 
   try {
+    needsRecovery = false;
     const ctx = new Ctor();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -143,6 +284,21 @@ function ensureEngine(): AudioEngine | null {
     filter.connect(masterGain);
     masterGain.connect(ctx.destination);
 
+    let detachStateListener: (() => void) | undefined;
+    if (typeof ctx.addEventListener === 'function') {
+      const onStateChange = () => {
+        if (engine?.ctx !== ctx) return;
+        const state = ctx.state as string;
+        if (state === 'interrupted' || state === 'closed') {
+          needsRecovery = true;
+        }
+      };
+      ctx.addEventListener('statechange', onStateChange);
+      detachStateListener = () => {
+        ctx.removeEventListener('statechange', onStateChange);
+      };
+    }
+
     engine = {
       ctx,
       masterGain,
@@ -153,7 +309,9 @@ function ensureEngine(): AudioEngine | null {
         '50': createPulseWave(ctx, 0.5),
       },
       noiseBuffer: createSteppedNoiseBuffer(ctx),
+      detachStateListener,
     };
+    ensureLifecycleListeners();
     return engine;
   } catch {
     return null;
@@ -162,14 +320,15 @@ function ensureEngine(): AudioEngine | null {
 
 /**
  * Synchronously creates and unlocks the Web Audio context inside a user gesture stack.
+ * Also recovers from iOS/WebKit background interruption ('interrupted' / 'closed' / zombie contexts).
  */
 export function unlockTactileAudio(enabled: boolean): void {
   if (!enabled) return;
   try {
-    const eng = ensureEngine();
+    const eng = ensureEngine({ recover: true });
     if (!eng) return;
-    if (eng.ctx.state === 'suspended') {
-      void eng.ctx.resume().catch(() => {});
+    if (!isContextRunning(eng.ctx)) {
+      void resumeContext(eng);
     }
   } catch {
     // Silent fallback when Web Audio is unavailable
@@ -452,25 +611,14 @@ const WIN_BASS: readonly NoteEvent[] = [
   { offset: 0.94, duration: 0.62, freq: NOTE.C3 },
 ];
 
-/**
- * Plays one of the 8 authentic NES 2A03 sound cues.
- */
-export function playTactileSound(
+function scheduleCue(
+  eng: AudioEngine,
   cue: TactileSoundCue,
-  enabled: boolean,
   options?: PlayTactileSoundOptions,
 ): void {
-  if (!enabled) return;
-  try {
-    const eng = ensureEngine();
-    if (!eng) return;
-    if (eng.ctx.state === 'suspended') {
-      void eng.ctx.resume().catch(() => {});
-    }
+  const t = eng.ctx.currentTime + 0.002;
 
-    const t = eng.ctx.currentTime + 0.002;
-
-    switch (cue) {
+  switch (cue) {
       case 'tap': {
         schedulePulseTone(eng, t, 0.028, NOTE.E5, 0.3, '12.5', '25', {
           attackSec: 0.002,
@@ -578,6 +726,35 @@ export function playTactileSound(
         break;
       }
     }
+}
+
+/**
+ * Plays one of the authentic NES 2A03 sound cues.
+ * When the Web Audio context is suspended or interrupted (e.g. after returning from
+ * background), resumes it synchronously inside the user gesture and schedules the
+ * cue once the context is running so notes are never dropped or clipped.
+ */
+export function playTactileSound(
+  cue: TactileSoundCue,
+  enabled: boolean,
+  options?: PlayTactileSoundOptions,
+): void {
+  if (!enabled) return;
+  try {
+    const eng = ensureEngine({ recover: true });
+    if (!eng) return;
+    if (isContextRunning(eng.ctx)) {
+      scheduleCue(eng, cue, options);
+      return;
+    }
+    void resumeContext(eng).then((running) => {
+      if (!running || engine !== eng) return;
+      try {
+        scheduleCue(eng, cue, options);
+      } catch {
+        // Silent fallback when Web Audio scheduling fails after resume
+      }
+    });
   } catch {
     // Silent fallback when Web Audio is unavailable or blocked
   }
