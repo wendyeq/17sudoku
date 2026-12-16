@@ -75,9 +75,11 @@
   justify-content: center;
 }
 
-.closeBtn:hover {
-  background: var(--bg-surface-muted);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .closeBtn:hover {
+    background: var(--bg-surface-muted);
+    color: var(--text-primary);
+  }
 }
 
 .chainMeta {
@@ -125,8 +127,10 @@
   color: var(--text-inverse);
 }
 
-.primaryBtn:hover {
-  background: var(--accent-hover);
+@media (hover: hover) {
+  .primaryBtn:hover {
+    background: var(--accent-hover);
+  }
 }
 
 .secondaryBtn {
@@ -167,13 +171,15 @@
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-.chainPill:hover {
-  filter: brightness(0.95);
-}
+@media (hover: hover) {
+  .chainPill:hover {
+    filter: brightness(0.95);
+  }
 
-.chainPill:not(.chainPillAssume):not(.chainPillStep):not(.chainPillContra):not(.chainPillConclusion):hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
+  .chainPill:not(.chainPillAssume):not(.chainPillStep):not(.chainPillContra):not(.chainPillConclusion):hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 }
 
 .chainPillAssume {

@@ -38,9 +38,11 @@
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.navBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .navBtn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .navBtn:disabled {

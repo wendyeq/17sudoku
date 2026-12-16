@@ -53,9 +53,11 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.closeBtn:hover {
-  background: var(--bg-surface-muted);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .closeBtn:hover {
+    background: var(--bg-surface-muted);
+    color: var(--text-primary);
+  }
 }
 
 .body {

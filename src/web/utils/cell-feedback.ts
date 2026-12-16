@@ -225,8 +225,17 @@ export function detectGameTransitionFeedback(
     };
   }
 
-  // 4. Cell selection / digit lock
-  if (prev.selectedCell !== next.selectedCell || prev.activeDigit !== next.activeDigit) {
+  // 4. Cell selection / digit lock / active chain hint stepping
+  const chainStepped =
+    prev.activeHint?.mode === 'chain' &&
+    next.activeHint?.mode === 'chain' &&
+    prev.activeHint.stepIndex !== next.activeHint.stepIndex;
+
+  if (
+    prev.selectedCell !== next.selectedCell ||
+    prev.activeDigit !== next.activeDigit ||
+    chainStepped
+  ) {
     return {
       cellEffect: null,
       soundCue: 'tap',

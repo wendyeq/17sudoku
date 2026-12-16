@@ -107,8 +107,10 @@
   font-weight: 600;
 }
 
-.outlineBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
+@media (hover: hover) {
+  .outlineBtn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+  }
 }
 
 .outlineBtn:disabled {
@@ -133,8 +135,10 @@
   font-weight: 600;
 }
 
-.primaryBtn:hover:not(:disabled) {
-  background: var(--accent-hover);
+@media (hover: hover) {
+  .primaryBtn:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
 }
 
 .primaryBtn:disabled {

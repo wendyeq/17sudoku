@@ -1937,10 +1937,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                     updateGameWithFeedback((prev) => applySolutionFallbackHint(prev))
                   }
                   onStepChain={(delta) =>
-                    setGame((prev) => (prev ? stepActiveChainHint(prev, delta) : prev))
+                    updateGameWithFeedback((prev) => stepActiveChainHint(prev, delta))
                   }
                   onSelectChainStep={(idx) =>
-                    setGame((prev) => (prev ? setActiveChainStep(prev, idx) : prev))
+                    updateGameWithFeedback((prev) => setActiveChainStep(prev, idx))
                   }
                   onDismiss={() => setGame((prev) => (prev ? dismissHint(prev) : prev))}
                 />

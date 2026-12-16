@@ -284,8 +284,10 @@
   box-shadow: var(--shadow-sm);
 }
 
-.primaryBtn:hover:not(:disabled) {
-  background: var(--accent-hover);
+@media (hover: hover) {
+  .primaryBtn:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
 }
 
 .primaryBtnClue17 {
@@ -293,8 +295,10 @@
   color: var(--win-clue17-btn-text);
 }
 
-.primaryBtnClue17:hover:not(:disabled) {
-  background: var(--win-clue17-btn-hover);
+@media (hover: hover) {
+  .primaryBtnClue17:hover:not(:disabled) {
+    background: var(--win-clue17-btn-hover);
+  }
 }
 
 .primaryBtn:active:not(:disabled) {
@@ -308,9 +312,11 @@
   font-weight: 600;
 }
 
-.ghostBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .ghostBtn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .primaryBtn:disabled,
