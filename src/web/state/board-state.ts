@@ -84,6 +84,8 @@ export interface GameSettings {
   readonly errorMode: ErrorCheckMode;
   readonly hintStyle?: HintStyle;
   readonly highlightBivalue?: boolean;
+  readonly soundEnabled?: boolean;
+  readonly hapticsEnabled?: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -100,6 +102,14 @@ export function resolveHighlightBivalue(settings: GameSettings): boolean {
   return Boolean(settings.highlightBivalue);
 }
 
+export function resolveSoundEnabled(settings: GameSettings): boolean {
+  return settings.soundEnabled !== false;
+}
+
+export function resolveHapticsEnabled(settings: GameSettings): boolean {
+  return settings.hapticsEnabled !== false;
+}
+
 export function parseGameSettings(raw: unknown): GameSettings | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const obj = raw as Partial<GameSettings>;
@@ -111,7 +121,9 @@ export function parseGameSettings(raw: unknown): GameSettings | null {
     obj.errorMode === 'solution' ||
     obj.hintStyle === 'chain' ||
     obj.hintStyle === 'classic' ||
-    typeof obj.highlightBivalue === 'boolean';
+    typeof obj.highlightBivalue === 'boolean' ||
+    typeof obj.soundEnabled === 'boolean' ||
+    typeof obj.hapticsEnabled === 'boolean';
   if (!hasAnyValidField) return null;
   const parsed: {
     theme: ThemeMode;
@@ -119,6 +131,8 @@ export function parseGameSettings(raw: unknown): GameSettings | null {
     errorMode: ErrorCheckMode;
     hintStyle?: HintStyle;
     highlightBivalue?: boolean;
+    soundEnabled?: boolean;
+    hapticsEnabled?: boolean;
   } = {
     theme: isThemeMode(obj.theme) ? obj.theme : DEFAULT_SETTINGS.theme,
     inputMode: obj.inputMode === 'digit-first' ? 'digit-first' : 'cell-first',
@@ -130,6 +144,12 @@ export function parseGameSettings(raw: unknown): GameSettings | null {
   if (typeof obj.highlightBivalue === 'boolean') {
     parsed.highlightBivalue = obj.highlightBivalue;
   }
+  if (typeof obj.soundEnabled === 'boolean') {
+    parsed.soundEnabled = obj.soundEnabled;
+  }
+  if (typeof obj.hapticsEnabled === 'boolean') {
+    parsed.hapticsEnabled = obj.hapticsEnabled;
+  }
   return parsed;
 }
 
@@ -139,7 +159,9 @@ export function areSettingsEqual(a: GameSettings, b: GameSettings): boolean {
     a.inputMode === b.inputMode &&
     a.errorMode === b.errorMode &&
     resolveHintStyle(a) === resolveHintStyle(b) &&
-    resolveHighlightBivalue(a) === resolveHighlightBivalue(b)
+    resolveHighlightBivalue(a) === resolveHighlightBivalue(b) &&
+    resolveSoundEnabled(a) === resolveSoundEnabled(b) &&
+    resolveHapticsEnabled(a) === resolveHapticsEnabled(b)
   );
 }
 

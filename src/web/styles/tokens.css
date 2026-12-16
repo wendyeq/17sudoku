@@ -34,6 +34,8 @@
 
   --border-subtle: #d5ceba;
   --border-strong: #aba28a;
+  --keycap-edge: #c2b99f;
+  --keycap-accent-edge: #1a4d3c;
 
   --accent: #276e57;
   --accent-hover: #1f5946;
@@ -141,6 +143,8 @@
 
     --border-subtle: #293448;
     --border-strong: #41506b;
+    --keycap-edge: #0b1019;
+    --keycap-accent-edge: #2f6fc4;
 
     --accent: #5ba4ff;
     --accent-hover: #79b6ff;
@@ -245,6 +249,8 @@
 
   --border-subtle: #293448;
   --border-strong: #41506b;
+  --keycap-edge: #0b1019;
+  --keycap-accent-edge: #2f6fc4;
 
   --accent: #5ba4ff;
   --accent-hover: #79b6ff;
@@ -344,6 +350,8 @@
 
   --border-subtle: #dcdcd5;
   --border-strong: #b9bec7;
+  --keycap-edge: #c7c7be;
+  --keycap-accent-edge: #144499;
 
   --accent: #1d5fd1;
   --accent-hover: #174eb0;

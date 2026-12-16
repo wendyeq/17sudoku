@@ -26,8 +26,10 @@ import {
   pressDigit,
   recordGameWin,
   redo,
+  resolveHapticsEnabled,
   resolveHighlightBivalue,
   resolveHintStyle,
+  resolveSoundEnabled,
   resolveTheme,
   restartGame,
   setActiveChainStep,
@@ -96,13 +98,16 @@ import {
   type SolvedProgress,
 } from './state/solved-bitset.ts';
 import { getWebStorage } from './storage/adapter.ts';
-import { Board } from './components/Board.tsx';
+import { Board, type BoardCellEffect } from './components/Board.tsx';
 import { Header } from './components/Header.tsx';
 import { StatsDialog } from './components/StatsDialog.tsx';
 import { Keypad } from './components/Keypad.tsx';
 import type { ImportFeedback } from './components/SettingsDialog.tsx';
+import { detectGameTransitionFeedback } from './utils/cell-feedback.ts';
 import { detectCompletedPulses } from './utils/completion-pulse.ts';
+import { triggerHaptic } from './utils/haptics.ts';
 import type { PauseTip } from './utils/pause-tips.ts';
+import { playTactileSound, unlockTactileAudio } from './utils/tactile-audio.ts';
 import type { WinContext, WinTier } from './utils/win-summary.ts';
 import styles from './App.module.css';
 
@@ -324,6 +329,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     readonly seq: number;
     readonly cells: ReadonlyMap<number, number>;
   }>({ seq: 0, cells: EMPTY_PULSE_CELLS });
+  const [cellEffect, setCellEffect] = useState<BoardCellEffect | null>(null);
   const [pauseTip, setPauseTip] = useState<PauseTip | null>(null);
 
   const hydratedRef = useRef(false);
@@ -334,6 +340,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
   const honorTimerRef = useRef<number | null>(null);
   const pulseTimerRef = useRef<number | null>(null);
+  const cellEffectTimerRef = useRef<number | null>(null);
+  const cellEffectSeqRef = useRef(0);
+  const placeComboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const lastFeedbackGameRef = useRef<GameState | null>(null);
   const pulsedUnitsRef = useRef<Set<string>>(new Set());
   const prevGameForEffectsRef = useRef<GameState | null>(null);
   const lastPauseTipIdRef = useRef<string | null>(null);
@@ -379,9 +389,64 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       window.clearTimeout(pulseTimerRef.current);
       pulseTimerRef.current = null;
     }
+    if (cellEffectTimerRef.current !== null) {
+      window.clearTimeout(cellEffectTimerRef.current);
+      cellEffectTimerRef.current = null;
+    }
     pulsedUnitsRef.current.clear();
+    placeComboRef.current = { count: 0, lastAt: 0 };
+    setCellEffect(null);
     setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
   }, []);
+
+  const emitTransitionAudioHaptic = useCallback(
+    (prev: GameState, next: GameState, hasUnitCompletion: boolean) => {
+      const soundEnabled = resolveSoundEnabled(settingsRef.current);
+      const hapticsEnabled = resolveHapticsEnabled(settingsRef.current);
+      const feedback = detectGameTransitionFeedback(prev, next, hasUnitCompletion);
+
+      let comboStep: number | undefined;
+      if (feedback.isValidPlacement) {
+        const now = Date.now();
+        if (now - placeComboRef.current.lastAt <= 1800) {
+          placeComboRef.current.count += 1;
+        } else {
+          placeComboRef.current.count = 0;
+        }
+        placeComboRef.current.lastAt = now;
+        comboStep = placeComboRef.current.count;
+      } else if (feedback.soundCue === 'error' || feedback.soundCue === 'win') {
+        placeComboRef.current = { count: 0, lastAt: 0 };
+      }
+
+      if (feedback.soundCue) {
+        playTactileSound(feedback.soundCue, soundEnabled, { comboStep });
+      }
+      if (feedback.haptic) {
+        triggerHaptic(feedback.haptic, hapticsEnabled);
+      }
+    },
+    [],
+  );
+
+  const updateGameWithFeedback = useCallback(
+    (updater: (prev: GameState) => GameState) => {
+      const prev = gameRef.current;
+      if (!prev) return;
+      const next = updater(prev);
+      if (next === prev) return;
+
+      unlockTactileAudio(resolveSoundEnabled(settingsRef.current));
+      const pulse = detectCompletedPulses(prev, next, pulsedUnitsRef.current, {
+        includeDigitInConflict: true,
+      });
+      emitTransitionAudioHaptic(prev, next, pulse.completedKeys.length > 0);
+      lastFeedbackGameRef.current = next;
+      gameRef.current = next;
+      setGame(next);
+    },
+    [emitTransitionAudioHaptic],
+  );
 
   const resetWinCeremony = useCallback(() => {
     clearHonorTimer();
@@ -418,16 +483,34 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   );
 
   useEffect(() => {
+    const onFirstGesture = () => {
+      unlockTactileAudio(resolveSoundEnabled(settingsRef.current));
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', onFirstGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, { capture: true });
+      window.removeEventListener('touchend', onFirstGesture, { capture: true });
+      window.removeEventListener('keydown', onFirstGesture, { capture: true });
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       clearHonorTimer();
       if (pulseTimerRef.current !== null) {
         window.clearTimeout(pulseTimerRef.current);
         pulseTimerRef.current = null;
       }
+      if (cellEffectTimerRef.current !== null) {
+        window.clearTimeout(cellEffectTimerRef.current);
+        cellEffectTimerRef.current = null;
+      }
     };
   }, [clearHonorTimer]);
 
-  // Detect mid-game row/col/box/digit completion pulses and pause-overlay bookmark transitions
+  // Detect mid-game row/col/box/digit completion pulses, cell micro-animations, and pause-overlay transitions
   useEffect(() => {
     const prev = prevGameForEffectsRef.current;
     prevGameForEffectsRef.current = game;
@@ -447,21 +530,44 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     const pulse = detectCompletedPulses(prev, game, pulsedUnitsRef.current, {
       includeDigitInConflict: true,
     });
-    if (pulse.completedKeys.length === 0) return;
+    const hasUnitCompletion = pulse.completedKeys.length > 0;
 
-    for (const key of pulse.completedKeys) {
-      pulsedUnitsRef.current.add(key);
+    if (hasUnitCompletion) {
+      for (const key of pulse.completedKeys) {
+        pulsedUnitsRef.current.add(key);
+      }
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+      }
+      setPulseState((cur) => ({ seq: cur.seq + 1, cells: pulse.cellDelaysMs }));
+      const maxDelay = Math.max(0, ...pulse.cellDelaysMs.values());
+      pulseTimerRef.current = window.setTimeout(() => {
+        pulseTimerRef.current = null;
+        setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
+      }, maxDelay + 360);
     }
-    if (pulseTimerRef.current !== null) {
-      window.clearTimeout(pulseTimerRef.current);
+
+    const feedback = detectGameTransitionFeedback(prev, game, hasUnitCompletion);
+    if (feedback.cellEffect) {
+      const nextSeq = ++cellEffectSeqRef.current;
+      setCellEffect({
+        seq: nextSeq,
+        cell: feedback.cellEffect.cell,
+        kind: feedback.cellEffect.kind,
+      });
+      if (cellEffectTimerRef.current !== null) {
+        window.clearTimeout(cellEffectTimerRef.current);
+      }
+      cellEffectTimerRef.current = window.setTimeout(() => {
+        cellEffectTimerRef.current = null;
+        setCellEffect((cur) => (cur && cur.seq === nextSeq ? null : cur));
+      }, 240);
     }
-    setPulseState((cur) => ({ seq: cur.seq + 1, cells: pulse.cellDelaysMs }));
-    const maxDelay = Math.max(0, ...pulse.cellDelaysMs.values());
-    pulseTimerRef.current = window.setTimeout(() => {
-      pulseTimerRef.current = null;
-      setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
-    }, maxDelay + 360);
-  }, [game]);
+
+    if (lastFeedbackGameRef.current !== game) {
+      emitTransitionAudioHaptic(prev, game, hasUnitCompletion);
+    }
+  }, [game, emitTransitionAudioHaptic]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -1237,10 +1343,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         const key = e.key.toLowerCase();
         if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
-          setGame((prev) => (prev ? undo(prev) : prev));
+          updateGameWithFeedback((prev) => undo(prev));
         } else if ((key === 'z' && e.shiftKey) || key === 'y') {
           e.preventDefault();
-          setGame((prev) => (prev ? redo(prev) : prev));
+          updateGameWithFeedback((prev) => redo(prev));
         }
         return;
       }
@@ -1266,7 +1372,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       if (e.key >= '1' && e.key <= '9') {
         e.preventDefault();
         const digit = Number.parseInt(e.key, 10) as Digit;
-        setGame((prev) => (prev ? pressDigit(prev, digit) : prev));
+        updateGameWithFeedback((prev) => pressDigit(prev, digit));
         return;
       }
 
@@ -1274,7 +1380,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         if (currentGame.selectedCell !== null) {
           e.preventDefault();
           const cell = currentGame.selectedCell;
-          setGame((prev) => (prev ? eraseCell(prev, cell) : prev));
+          updateGameWithFeedback((prev) => eraseCell(prev, cell));
         }
         return;
       }
@@ -1286,8 +1392,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         e.key === 'ArrowRight'
       ) {
         e.preventDefault();
-        setGame((prev) => {
-          if (!prev) return prev;
+        updateGameWithFeedback((prev) => {
           const cur = prev.selectedCell ?? 0;
           let r = ROW_OF[cur]!;
           let c = COL_OF[cur]!;
@@ -1302,16 +1407,22 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
       if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
+        const nextVal = !resolveHighlightBivalue(settingsRef.current);
+        playTactileSound(
+          nextVal ? 'toggle-on' : 'toggle-off',
+          resolveSoundEnabled(settingsRef.current),
+        );
+        triggerHaptic('light', resolveHapticsEnabled(settingsRef.current));
         setSettings((prev) => ({
           ...prev,
-          highlightBivalue: !resolveHighlightBivalue(prev),
+          highlightBivalue: nextVal,
         }));
         return;
       }
 
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
-        setGame((prev) => (prev ? toggleNotesMode(prev) : prev));
+        updateGameWithFeedback((prev) => toggleNotesMode(prev));
         return;
       }
 
@@ -1320,7 +1431,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         const nextMode: InputMode =
           currentGame.inputMode === 'cell-first' ? 'digit-first' : 'cell-first';
         setSettings((prev) => ({ ...prev, inputMode: nextMode }));
-        setGame((prev) => (prev ? setInputMode(prev, nextMode) : prev));
+        updateGameWithFeedback((prev) => setInputMode(prev, nextMode));
         return;
       }
 
@@ -1340,7 +1451,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         !(target instanceof Element && target.closest('button:not([role="gridcell"]), a[href]'))
       ) {
         e.preventDefault();
-        setGame((prev) => (prev ? applyActiveHint(prev) : prev));
+        updateGameWithFeedback((prev) => applyActiveHint(prev));
         return;
       }
 
@@ -1358,6 +1469,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     loadDrillEndgame,
     handleRequestStepHint,
     handleRequestPlacementHint,
+    updateGameWithFeedback,
   ]);
 
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
@@ -1369,19 +1481,44 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setGame((prev) => (prev ? setErrorMode(prev, errorMode) : prev));
   }, []);
 
-  const handleChangeInputMode = useCallback((inputMode: InputMode) => {
-    setSettings((prev) => ({ ...prev, inputMode }));
-    setGame((prev) => (prev ? setInputMode(prev, inputMode) : prev));
-  }, []);
+  const handleChangeInputMode = useCallback(
+    (inputMode: InputMode) => {
+      setSettings((prev) => ({ ...prev, inputMode }));
+      updateGameWithFeedback((prev) => setInputMode(prev, inputMode));
+    },
+    [updateGameWithFeedback],
+  );
 
   const handleChangeHintStyle = useCallback((hintStyle: HintStyle) => {
     setSettings((prev) => ({ ...prev, hintStyle }));
   }, []);
 
+  const handleChangeSoundEnabled = useCallback((soundEnabled: boolean) => {
+    setSettings((prev) => ({ ...prev, soundEnabled }));
+    if (soundEnabled) {
+      unlockTactileAudio(true);
+      playTactileSound('toggle-on', true);
+    }
+  }, []);
+
+  const handleChangeHapticsEnabled = useCallback((hapticsEnabled: boolean) => {
+    setSettings((prev) => ({ ...prev, hapticsEnabled }));
+    if (hapticsEnabled) {
+      triggerHaptic('light', true);
+    }
+  }, []);
+
   const handleToggleGameBivalue = useCallback(() => {
+    const nextVal = !resolveHighlightBivalue(settingsRef.current);
+    unlockTactileAudio(resolveSoundEnabled(settingsRef.current));
+    playTactileSound(
+      nextVal ? 'toggle-on' : 'toggle-off',
+      resolveSoundEnabled(settingsRef.current),
+    );
+    triggerHaptic('light', resolveHapticsEnabled(settingsRef.current));
     setSettings((prev) => ({
       ...prev,
-      highlightBivalue: !resolveHighlightBivalue(prev),
+      highlightBivalue: nextVal,
     }));
   }, []);
 
@@ -1763,6 +1900,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               winOriginCell={winContext.originCell}
               pulseCells={pulseState.cells}
               pulseSeq={pulseState.seq}
+              cellEffect={cellEffect}
               pauseTip={pauseTip}
               winOverlay={
                 game.status === 'won' && showHonorOverlay ? (
@@ -1779,7 +1917,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 ) : null
               }
               loading={loading}
-              onCellTap={(cell) => setGame((prev) => (prev ? tapCell(prev, cell) : prev))}
+              onCellTap={(cell) => updateGameWithFeedback((prev) => tapCell(prev, cell))}
               onResume={() => setGame((prev) => (prev ? setPaused(prev, false) : prev))}
               onRestartGame={handleRestartGame}
               onNewGame={handleNewGame}
@@ -1789,10 +1927,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               <Suspense fallback={null}>
                 <LazyHintBanner
                   activeHint={game.activeHint}
-                  onApply={() => setGame((prev) => (prev ? applyActiveHint(prev) : prev))}
+                  onApply={() => updateGameWithFeedback((prev) => applyActiveHint(prev))}
                   onJumpToPlacement={handleRequestPlacementHint}
                   onRevealFallback={() =>
-                    setGame((prev) => (prev ? applySolutionFallbackHint(prev) : prev))
+                    updateGameWithFeedback((prev) => applySolutionFallbackHint(prev))
                   }
                   onStepChain={(delta) =>
                     setGame((prev) => (prev ? stepActiveChainHint(prev, delta) : prev))
@@ -1825,22 +1963,20 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 game={game}
                 highlightBivalue={highlightBivalue}
                 onPressDigit={(digit) =>
-                  setGame((prev) => (prev ? pressDigit(prev, digit) : prev))
+                  updateGameWithFeedback((prev) => pressDigit(prev, digit))
                 }
-                onUndo={() => setGame((prev) => (prev ? undo(prev) : prev))}
-                onRedo={() => setGame((prev) => (prev ? redo(prev) : prev))}
+                onUndo={() => updateGameWithFeedback((prev) => undo(prev))}
+                onRedo={() => updateGameWithFeedback((prev) => redo(prev))}
                 onErase={() =>
-                  setGame((prev) =>
-                    prev && prev.selectedCell !== null
-                      ? eraseCell(prev, prev.selectedCell)
-                      : prev,
+                  updateGameWithFeedback((prev) =>
+                    prev.selectedCell !== null ? eraseCell(prev, prev.selectedCell) : prev,
                   )
                 }
                 onToggleNotes={() =>
-                  setGame((prev) => (prev ? toggleNotesMode(prev) : prev))
+                  updateGameWithFeedback((prev) => toggleNotesMode(prev))
                 }
                 onToggleAllNotes={() =>
-                  setGame((prev) => (prev ? toggleAllNotes(prev) : prev))
+                  updateGameWithFeedback((prev) => toggleAllNotes(prev))
                 }
                 onToggleBivalue={handleToggleGameBivalue}
                 onStepHint={handleRequestStepHint}
@@ -1890,6 +2026,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
             onChangeErrorMode={handleChangeErrorMode}
             onChangeInputMode={handleChangeInputMode}
             onChangeHintStyle={handleChangeHintStyle}
+            onChangeSoundEnabled={handleChangeSoundEnabled}
+            onChangeHapticsEnabled={handleChangeHapticsEnabled}
             onRestartGame={handleRestartGame}
             onClearCache={() => void handleClearCache()}
             onExportProgress={handleExportProgress}

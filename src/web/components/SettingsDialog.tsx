@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { PackManifest } from '../../core/types.ts';
 import {
+  resolveHapticsEnabled,
   resolveHintStyle,
+  resolveSoundEnabled,
   type ErrorCheckMode,
   type GameSettings,
   type HintStyle,
@@ -32,6 +34,8 @@ export interface SettingsDialogProps {
   readonly onChangeErrorMode: (mode: ErrorCheckMode) => void;
   readonly onChangeInputMode: (mode: InputMode) => void;
   readonly onChangeHintStyle: (style: HintStyle) => void;
+  readonly onChangeSoundEnabled: (enabled: boolean) => void;
+  readonly onChangeHapticsEnabled: (enabled: boolean) => void;
   readonly onRestartGame: () => void;
   readonly onClearCache: () => void;
   readonly onExportProgress: () => void;
@@ -65,6 +69,8 @@ export function SettingsDialog({
   onChangeErrorMode,
   onChangeInputMode,
   onChangeHintStyle,
+  onChangeSoundEnabled,
+  onChangeHapticsEnabled,
   onRestartGame,
   onClearCache,
   onExportProgress,
@@ -290,6 +296,64 @@ export function SettingsDialog({
             先锁数再连点
           </button>
         </div>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>按键音效</div>
+        <div className={styles.segmented2} role="group" aria-label="按键音效">
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              resolveSoundEnabled(settings) ? styles.segActive : ''
+            }`}
+            aria-pressed={resolveSoundEnabled(settings)}
+            onClick={() => onChangeSoundEnabled(true)}
+          >
+            开启
+          </button>
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              !resolveSoundEnabled(settings) ? styles.segActive : ''
+            }`}
+            aria-pressed={!resolveSoundEnabled(settings)}
+            onClick={() => onChangeSoundEnabled(false)}
+          >
+            关闭
+          </button>
+        </div>
+        <p className={styles.desc}>
+          红白机 8-bit 芯片实时合成音效，覆盖选格、落子、笔记、纠错与过关胜利号角。
+        </p>
+      </div>
+
+      <div className={styles.group}>
+        <div className={styles.label}>触觉震动</div>
+        <div className={styles.segmented2} role="group" aria-label="触觉震动">
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              resolveHapticsEnabled(settings) ? styles.segActive : ''
+            }`}
+            aria-pressed={resolveHapticsEnabled(settings)}
+            onClick={() => onChangeHapticsEnabled(true)}
+          >
+            开启
+          </button>
+          <button
+            type="button"
+            className={`${styles.segBtn} ${
+              !resolveHapticsEnabled(settings) ? styles.segActive : ''
+            }`}
+            aria-pressed={!resolveHapticsEnabled(settings)}
+            onClick={() => onChangeHapticsEnabled(false)}
+          >
+            关闭
+          </button>
+        </div>
+        <p className={styles.desc}>
+          移动触屏端落子、纠错与完成行列宫时提供轻震反馈，不支持的设备自动无感降级。
+        </p>
       </div>
 
       <div className={styles.group}>

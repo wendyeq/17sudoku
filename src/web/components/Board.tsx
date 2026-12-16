@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   COL_OF,
   DIGIT_BIT,
@@ -13,11 +22,18 @@ import type { Digit } from '../../core/types.ts';
 import { getErrorCells, getVisibleNotes, type GameState } from '../state/board-state.ts';
 import { computePureLegalCandidates } from '../state/grid-utils.ts';
 import { buildHintHighlights, type ChainOverlayInfo } from '../state/hint-highlights.ts';
+import type { CellEffectKind } from '../utils/cell-feedback.ts';
 import type { PauseTip } from '../utils/pause-tips.ts';
 import styles from './Board.module.css';
 import { PauseIcon } from './Icons.tsx';
 
 export type { ChainOverlayInfo };
+
+export interface BoardCellEffect {
+  readonly seq: number;
+  readonly cell: number;
+  readonly kind: CellEffectKind;
+}
 
 export interface BoardProps {
   readonly game: GameState;
@@ -30,6 +46,7 @@ export interface BoardProps {
   readonly winOriginCell?: number | null;
   readonly pulseCells?: ReadonlyMap<number, number>;
   readonly pulseSeq?: number;
+  readonly cellEffect?: BoardCellEffect | null;
   readonly pauseTip?: PauseTip | null;
   readonly winOverlay?: ReactNode;
   readonly loading?: boolean;
@@ -50,6 +67,7 @@ export function Board({
   winOriginCell = null,
   pulseCells,
   pulseSeq = 0,
+  cellEffect = null,
   pauseTip = null,
   winOverlay = null,
   loading = false,
@@ -60,6 +78,28 @@ export function Board({
 }: BoardProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [pendingPauseAction, setPendingPauseAction] = useState<'restart' | 'new' | null>(null);
+  const [pressedCell, setPressedCell] = useState<number | null>(null);
+  const pressedCellTimerRef = useRef<number | null>(null);
+  const lastPointerCellRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressedCellTimerRef.current !== null) {
+        window.clearTimeout(pressedCellTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashPressedCell = (cell: number) => {
+    setPressedCell(cell);
+    if (pressedCellTimerRef.current !== null) {
+      window.clearTimeout(pressedCellTimerRef.current);
+    }
+    pressedCellTimerRef.current = window.setTimeout(() => {
+      pressedCellTimerRef.current = null;
+      setPressedCell((cur) => (cur === cell ? null : cur));
+    }, 100);
+  };
 
   useEffect(() => {
     if (!game.isPaused) {
@@ -115,6 +155,32 @@ export function Board({
 
   const isWon = game.status === 'won';
   const hasOverlay = game.isPaused || Boolean(winOverlay);
+
+  const handleCellPointerDown = (cell: number, e: PointerEvent<HTMLButtonElement>) => {
+    if (hasOverlay) return;
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lastPointerCellRef.current = cell;
+    flashPressedCell(cell);
+    onCellTap(cell);
+  };
+
+  const handleCellPointerCancel = (cell: number) => {
+    if (lastPointerCellRef.current === cell) {
+      lastPointerCellRef.current = null;
+    }
+  };
+
+  const handleCellClick = (cell: number, e: MouseEvent<HTMLButtonElement>) => {
+    if (hasOverlay) return;
+    if (lastPointerCellRef.current === cell && e.detail !== 0) {
+      lastPointerCellRef.current = null;
+      return;
+    }
+    lastPointerCellRef.current = null;
+    flashPressedCell(cell);
+    onCellTap(cell);
+  };
   const originRow =
     winOriginCell !== null && winOriginCell >= 0 && winOriginCell < 81 ? ROW_OF[winOriginCell]! : 4;
   const originCol =
@@ -191,6 +257,13 @@ export function Board({
               const showUnitPulse = unitPulseDelay !== undefined;
               if (showUnitPulse) classNames.push(styles.unitPulse);
 
+              const activeEffect =
+                !game.isPaused && cellEffect && cellEffect.cell === cell ? cellEffect : null;
+              const isPlacedAnim = activeEffect?.kind === 'placed';
+              const isNotedAnim = activeEffect?.kind === 'noted';
+              const isErrorAnim = activeEffect?.kind === 'error';
+              if (isErrorAnim) classNames.push(styles.cellErrorShake);
+
               const cellStyle = showWinPulse
                 ? ({
                     '--win-delay': `${Math.round(Math.hypot(row - originRow, col - originCol) * 42)}ms`,
@@ -214,6 +287,7 @@ export function Board({
                   type="button"
                   role="gridcell"
                   data-cell={cell}
+                  data-pressed={pressedCell === cell ? 'true' : undefined}
                   aria-label={labelParts.join('，')}
                   aria-selected={isSelected}
                   disabled={hasOverlay}
@@ -226,13 +300,22 @@ export function Board({
                   }
                   className={classNames.join(' ')}
                   style={cellStyle}
-                  onClick={() => onCellTap(cell)}
+                  onPointerDown={(e) => handleCellPointerDown(cell, e)}
+                  onPointerCancel={() => handleCellPointerCancel(cell)}
+                  onClick={(e) => handleCellClick(cell, e)}
                 >
                   {showUnitPulse ? (
                     <span
                       key={pulseSeq}
                       className={styles.unitPulseSheen}
                       style={{ '--pulse-delay': `${unitPulseDelay}ms` } as CSSProperties}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  {isNotedAnim ? (
+                    <span
+                      key={`noted-${activeEffect.seq}`}
+                      className={styles.cellNotedSheen}
                       aria-hidden="true"
                     />
                   ) : null}
@@ -251,7 +334,18 @@ export function Board({
                       <span className={styles.chainStepDigit}>{chainStepMeta.digit}</span>
                     </>
                   ) : value !== 0 ? (
-                    <span className={isGiven ? styles.givenDigit : styles.userDigit}>
+                    <span
+                      key={
+                        isPlacedAnim
+                          ? `placed-${activeEffect.seq}`
+                          : isErrorAnim
+                            ? `error-${activeEffect.seq}`
+                            : undefined
+                      }
+                      className={`${isGiven ? styles.givenDigit : styles.userDigit}${
+                        isPlacedAnim ? ` ${styles.cellPlacedDigit}` : ''
+                      }`}
+                    >
                       {value}
                     </span>
                   ) : previewDigit !== undefined ? (

@@ -77,8 +77,10 @@
   padding: 0 12px;
 }
 
-.modeSwitchBtn:hover:not(:disabled) {
-  color: var(--text-primary);
+@media (hover: hover) {
+  .modeSwitchBtn:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
 }
 
 .modeSwitchBtnActive {
@@ -107,9 +109,11 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.iconBtn:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .iconBtn:hover {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
 }
 
 .tierRow {
@@ -165,8 +169,10 @@
   }
 }
 
-.tierTab:hover:not(:disabled) {
-  color: var(--text-primary);
+@media (hover: hover) {
+  .tierTab:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
 }
 
 .tierTabActive {
@@ -189,9 +195,11 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.newGameBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .newGameBtn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .metaBar {
@@ -260,9 +268,11 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.timerPauseBtn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .timerPauseBtn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .timerPauseBtn:disabled {

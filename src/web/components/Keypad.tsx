@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { DIGITS } from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
 import {
@@ -39,6 +40,60 @@ export function Keypad({
   onChangeInputMode,
 }: KeypadProps) {
   const disabled = game.status !== 'playing' || game.isPaused;
+  const [pressedKey, setPressedKey] = useState<string | null>(null);
+  const pressedTimerRef = useRef<number | null>(null);
+  const lastPointerDigitRef = useRef<Digit | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressedTimerRef.current !== null) {
+        window.clearTimeout(pressedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashPressed = (key: string) => {
+    setPressedKey(key);
+    if (pressedTimerRef.current !== null) {
+      window.clearTimeout(pressedTimerRef.current);
+    }
+    pressedTimerRef.current = window.setTimeout(() => {
+      pressedTimerRef.current = null;
+      setPressedKey((cur) => (cur === key ? null : cur));
+    }, 110);
+  };
+
+  const handleAuxPointerDown = (key: string, e: PointerEvent<HTMLButtonElement>) => {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    flashPressed(key);
+  };
+
+  const handleDigitPointerDown = (digit: Digit, e: PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lastPointerDigitRef.current = digit;
+    flashPressed(`digit:${digit}`);
+    onPressDigit(digit);
+  };
+
+  const handleDigitPointerCancel = (digit: Digit) => {
+    if (lastPointerDigitRef.current === digit) {
+      lastPointerDigitRef.current = null;
+    }
+  };
+
+  const handleDigitClick = (digit: Digit, e: MouseEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (lastPointerDigitRef.current === digit && e.detail !== 0) {
+      lastPointerDigitRef.current = null;
+      return;
+    }
+    lastPointerDigitRef.current = null;
+    flashPressed(`digit:${digit}`);
+    onPressDigit(digit);
+  };
   const hasNotes = hasAnyVisibleNotes(game.grid, game.notes);
   const placed = new Uint8Array(10);
   for (let i = 0; i < game.grid.length; i++) {
@@ -61,7 +116,9 @@ export function Keypad({
         <div className={styles.modeSwitch} role="group" aria-label="输入模式">
           <button
             type="button"
+            data-pressed={pressedKey === 'mode:cell' ? 'true' : undefined}
             className={`${styles.modeBtn} ${game.inputMode === 'cell-first' ? styles.modeBtnActive : ''}`}
+            onPointerDown={(e) => handleAuxPointerDown('mode:cell', e)}
             onClick={() => onChangeInputMode('cell-first')}
             disabled={disabled}
             aria-pressed={game.inputMode === 'cell-first'}
@@ -70,7 +127,9 @@ export function Keypad({
           </button>
           <button
             type="button"
+            data-pressed={pressedKey === 'mode:digit' ? 'true' : undefined}
             className={`${styles.modeBtn} ${game.inputMode === 'digit-first' ? styles.modeBtnActive : ''}`}
+            onPointerDown={(e) => handleAuxPointerDown('mode:digit', e)}
             onClick={() => onChangeInputMode('digit-first')}
             disabled={disabled}
             aria-pressed={game.inputMode === 'digit-first'}
@@ -85,7 +144,9 @@ export function Keypad({
         {onToggleBivalue ? (
           <button
             type="button"
+            data-pressed={pressedKey === 'bivalue' ? 'true' : undefined}
             className={`${styles.notesToggle} ${highlightBivalue ? styles.notesToggleActive : ''}`}
+            onPointerDown={(e) => handleAuxPointerDown('bivalue', e)}
             onClick={onToggleBivalue}
             disabled={disabled}
             aria-pressed={highlightBivalue}
@@ -97,7 +158,9 @@ export function Keypad({
 
         <button
           type="button"
+          data-pressed={pressedKey === 'notes' ? 'true' : undefined}
           className={`${styles.notesToggle} ${game.notesMode ? styles.notesToggleActive : ''}`}
+          onPointerDown={(e) => handleAuxPointerDown('notes', e)}
           onClick={onToggleNotes}
           disabled={disabled}
           aria-pressed={game.notesMode}
@@ -117,10 +180,13 @@ export function Keypad({
             <button
               key={digit}
               type="button"
+              data-pressed={pressedKey === `digit:${digit}` ? 'true' : undefined}
               className={`${styles.digitBtn} ${isLocked ? styles.digitLocked : ''} ${
                 isDone && !isLocked ? styles.digitDone : ''
               }`}
-              onClick={() => onPressDigit(digit)}
+              onPointerDown={(e) => handleDigitPointerDown(digit, e)}
+              onPointerCancel={() => handleDigitPointerCancel(digit)}
+              onClick={(e) => handleDigitClick(digit, e)}
               disabled={disabled}
               aria-pressed={game.inputMode === 'digit-first' ? isLocked : undefined}
               aria-label={`数字 ${digit}，剩余 ${left} 个`}
@@ -137,7 +203,9 @@ export function Keypad({
       <div className={styles.toolGrid} role="toolbar" aria-label="操作工具栏">
         <button
           type="button"
+          data-pressed={pressedKey === 'undo' ? 'true' : undefined}
           className={styles.toolBtn}
+          onPointerDown={(e) => handleAuxPointerDown('undo', e)}
           onClick={onUndo}
           disabled={disabled || game.undoStack.length === 0}
           title="撤销 (Ctrl/Cmd+Z)"
@@ -146,7 +214,9 @@ export function Keypad({
         </button>
         <button
           type="button"
+          data-pressed={pressedKey === 'redo' ? 'true' : undefined}
           className={styles.toolBtn}
+          onPointerDown={(e) => handleAuxPointerDown('redo', e)}
           onClick={onRedo}
           disabled={disabled || game.redoStack.length === 0}
           title="恢复 (Ctrl/Cmd+Shift+Z)"
@@ -155,7 +225,9 @@ export function Keypad({
         </button>
         <button
           type="button"
+          data-pressed={pressedKey === 'erase' ? 'true' : undefined}
           className={styles.toolBtn}
+          onPointerDown={(e) => handleAuxPointerDown('erase', e)}
           onClick={onErase}
           disabled={disabled || game.selectedCell === null}
           title="擦除当前格 (Backspace / Delete)"
@@ -164,7 +236,9 @@ export function Keypad({
         </button>
         <button
           type="button"
+          data-pressed={pressedKey === 'all-notes' ? 'true' : undefined}
           className={`${styles.toolBtn} ${hasNotes ? styles.clearNotesBtn : ''}`}
+          onPointerDown={(e) => handleAuxPointerDown('all-notes', e)}
           onClick={onToggleAllNotes}
           disabled={disabled}
           title={hasNotes ? '清空盘面全部候选数' : '为所有空格一键填满合法候选数'}
@@ -173,7 +247,9 @@ export function Keypad({
         </button>
         <button
           type="button"
+          data-pressed={pressedKey === 'step-hint' ? 'true' : undefined}
           className={`${styles.toolBtn} ${styles.hintBtn}`}
+          onPointerDown={(e) => handleAuxPointerDown('step-hint', e)}
           onClick={onStepHint}
           disabled={disabled}
           title="单步逻辑提示 (H)"
@@ -182,7 +258,9 @@ export function Keypad({
         </button>
         <button
           type="button"
+          data-pressed={pressedKey === 'placement-hint' ? 'true' : undefined}
           className={`${styles.toolBtn} ${styles.hintBtn}`}
+          onPointerDown={(e) => handleAuxPointerDown('placement-hint', e)}
           onClick={onPlacementHint}
           disabled={disabled}
           title="连续逻辑推理直达落子 (Shift+H)"
