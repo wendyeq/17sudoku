@@ -18,9 +18,11 @@ import {
   formatDrillGuideText,
   getDrillConflictCells,
   pickNextDrillEndgame,
+  pressDrillDigit,
   recordDrillSolve,
   requestDrillHint,
   setDrillChainStep,
+  setDrillInputMode,
   setDrillSelectedCell,
   stepDrillChain,
   submitDrillDigit,
@@ -353,5 +355,25 @@ describe('drill store & chain-first hints', () => {
     }
 
     expect(checked).toBeGreaterThanOrEqual(30);
+  });
+
+  it('clears selectedCell when pressing a digit in digit-first mode', () => {
+    const picked = pickNextDrillEndgame(hardEntries, 'short', 0);
+    expect(picked).not.toBeNull();
+    let drill = createDrillState(picked!.endgame, 'short', picked!.puzzleIndex, 'digit-first');
+    drill = setDrillSelectedCell(drill, picked!.endgame.chain.startCell);
+    expect(drill.selectedCell).toBe(picked!.endgame.chain.startCell);
+
+    drill = pressDrillDigit(drill, 8);
+    expect(drill.activeDigit).toBe(8);
+    expect(drill.selectedCell).toBeNull();
+
+    drill = setDrillSelectedCell(drill, picked!.endgame.chain.startCell);
+    drill = pressDrillDigit(drill, 8);
+    expect(drill.activeDigit).toBeNull();
+    expect(drill.selectedCell).toBeNull();
+
+    drill = setDrillInputMode(drill, 'cell-first');
+    expect(drill.inputMode).toBe('cell-first');
   });
 });

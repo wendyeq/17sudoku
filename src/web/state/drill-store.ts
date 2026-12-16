@@ -394,6 +394,7 @@ export function pressDrillDigit(state: DrillState, digit: Digit): DrillState {
     return {
       ...state,
       activeDigit: state.activeDigit === digit ? null : digit,
+      selectedCell: null,
     };
   }
   if (state.selectedCell === null) return state;

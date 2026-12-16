@@ -112,10 +112,11 @@ describe('game-store', () => {
     state = pressDigit(state, 4);
     expect(state.grid[2]).toBe(4);
 
-    // Switch to digit-first: press digit 8 to lock, then tap editable cells 3 and 5
+    // Switch to digit-first: press digit 8 to lock, clearing any previous cell selection
     state = setInputMode(state, 'digit-first');
     state = pressDigit(state, 8);
     expect(state.activeDigit).toBe(8);
+    expect(state.selectedCell).toBeNull();
 
     state = tapCell(state, 3);
     expect(state.grid[3]).toBe(8);
@@ -131,9 +132,17 @@ describe('game-store', () => {
     expect(state.selectedCell).toBe(0);
     expect(state.grid[0]).toBe(5);
 
-    // Pressing the already-locked digit unlocks it
-    state = pressDigit(state, 8);
+    // Switching locked digit clears the selected given cell
+    state = pressDigit(state, 7);
+    expect(state.activeDigit).toBe(7);
+    expect(state.selectedCell).toBeNull();
+
+    // Selecting a cell again and unlocking the active digit also clears selectedCell
+    state = tapCell(state, 0);
+    expect(state.selectedCell).toBe(0);
+    state = pressDigit(state, 7);
     expect(state.activeDigit).toBeNull();
+    expect(state.selectedCell).toBeNull();
   });
 
   it('manages 9-bit notes: manual toggle, dynamic peer hiding on placement, and fillLegalNotes', () => {

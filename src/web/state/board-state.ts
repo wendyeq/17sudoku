@@ -606,7 +606,12 @@ export function pressDigit(state: GameState, digit: Digit): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
 
   if (state.inputMode === 'digit-first') {
-    return setActiveDigit(state, state.activeDigit === digit ? null : digit);
+    const nextDigit = state.activeDigit === digit ? null : digit;
+    return {
+      ...state,
+      activeDigit: nextDigit,
+      selectedCell: null,
+    };
   }
 
   if (state.selectedCell === null) return state;
