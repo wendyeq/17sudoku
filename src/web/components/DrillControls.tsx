@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { DIGITS, cellLabel } from '../../core/index.ts';
 import type { Digit } from '../../core/types.ts';
 import { formatDrillGuideText, type DrillState } from '../state/drill-store.ts';
@@ -45,6 +46,60 @@ export function DrillControls({
   const isSolved = drill.status === 'solved';
   const hasNotes = hasAnyVisibleNotes(drill.grid, drill.notes);
   const hasScratch = drill.scratchOrder.length > 0;
+  const [pressedKey, setPressedKey] = useState<string | null>(null);
+  const pressedTimerRef = useRef<number | null>(null);
+  const lastPointerDigitRef = useRef<Digit | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressedTimerRef.current !== null) {
+        window.clearTimeout(pressedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashPressed = (key: string) => {
+    setPressedKey(key);
+    if (pressedTimerRef.current !== null) {
+      window.clearTimeout(pressedTimerRef.current);
+    }
+    pressedTimerRef.current = window.setTimeout(() => {
+      pressedTimerRef.current = null;
+      setPressedKey((cur) => (cur === key ? null : cur));
+    }, 110);
+  };
+
+  const handleAuxPointerDown = (key: string, e: PointerEvent<HTMLButtonElement>) => {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    flashPressed(key);
+  };
+
+  const handleDigitPointerDown = (digit: Digit, e: PointerEvent<HTMLButtonElement>) => {
+    if (isSolved) return;
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lastPointerDigitRef.current = digit;
+    flashPressed(`digit:${digit}`);
+    onPressDigit(digit);
+  };
+
+  const handleDigitPointerCancel = (digit: Digit) => {
+    if (lastPointerDigitRef.current === digit) {
+      lastPointerDigitRef.current = null;
+    }
+  };
+
+  const handleDigitClick = (digit: Digit, e: MouseEvent<HTMLButtonElement>) => {
+    if (isSolved) return;
+    if (lastPointerDigitRef.current === digit && e.detail !== 0) {
+      lastPointerDigitRef.current = null;
+      return;
+    }
+    lastPointerDigitRef.current = null;
+    flashPressed(`digit:${digit}`);
+    onPressDigit(digit);
+  };
 
   const placed = new Uint8Array(10);
   for (let i = 0; i < drill.grid.length; i++) {
@@ -177,7 +232,9 @@ export function DrillControls({
           <div className={styles.scratchToggleRow} role="toolbar" aria-label="道场辅助开关">
             <button
               type="button"
+              data-pressed={pressedKey === 'mode' ? 'true' : undefined}
               className={`${styles.pillToggle} ${drill.inputMode === 'digit-first' ? styles.pillToggleActive : ''}`}
+              onPointerDown={(e) => handleAuxPointerDown('mode', e)}
               onClick={() =>
                 onChangeInputMode(drill.inputMode === 'cell-first' ? 'digit-first' : 'cell-first')
               }
@@ -187,7 +244,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'bivalue' ? 'true' : undefined}
               className={`${styles.pillToggle} ${drill.highlightBivalue ? styles.pillToggleActive : ''}`}
+              onPointerDown={(e) => handleAuxPointerDown('bivalue', e)}
               onClick={onToggleBivalue}
               aria-pressed={drill.highlightBivalue}
               title="高亮全盘双值格 (B)"
@@ -196,7 +255,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'scratch' ? 'true' : undefined}
               className={`${styles.pillToggle} ${drill.scratchMode ? styles.pillToggleScratch : ''}`}
+              onPointerDown={(e) => handleAuxPointerDown('scratch', e)}
               onClick={onToggleScratch}
               aria-pressed={drill.scratchMode}
               title="开启蓝色临时草稿推演，不计失误 (G)"
@@ -205,7 +266,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'notes' ? 'true' : undefined}
               className={`${styles.pillToggle} ${drill.notesMode ? styles.pillToggleActive : ''}`}
+              onPointerDown={(e) => handleAuxPointerDown('notes', e)}
               onClick={onToggleNotes}
               aria-pressed={drill.notesMode}
               title="笔记模式 (N)"
@@ -222,10 +285,13 @@ export function DrillControls({
                 <button
                   key={digit}
                   type="button"
+                  data-pressed={pressedKey === `digit:${digit}` ? 'true' : undefined}
                   className={`${styles.digitBtn} ${
                     drill.scratchMode && !isLocked ? styles.digitBtnScratch : ''
                   } ${isLocked ? styles.digitLocked : ''}`}
-                  onClick={() => onPressDigit(digit)}
+                  onPointerDown={(e) => handleDigitPointerDown(digit, e)}
+                  onPointerCancel={() => handleDigitPointerCancel(digit)}
+                  onClick={(e) => handleDigitClick(digit, e)}
                   aria-label={`数字 ${digit}，剩余 ${left} 个`}
                 >
                   <span className={styles.digitNum}>{digit}</span>
@@ -240,7 +306,9 @@ export function DrillControls({
           <div className={styles.toolGrid} role="toolbar" aria-label="道场操作栏">
             <button
               type="button"
+              data-pressed={pressedKey === 'erase' ? 'true' : undefined}
               className={styles.toolBtn}
+              onPointerDown={(e) => handleAuxPointerDown('erase', e)}
               onClick={hasScratch ? onUndoScratch : onErase}
               disabled={!hasScratch && drill.selectedCell === null}
               title={hasScratch ? '撤销一步草稿' : '擦除当前格'}
@@ -249,7 +317,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'clear-scratch' ? 'true' : undefined}
               className={styles.toolBtn}
+              onPointerDown={(e) => handleAuxPointerDown('clear-scratch', e)}
               onClick={onClearScratch}
               disabled={!hasScratch}
               title="清空全部蓝色草稿 (Esc)"
@@ -258,7 +328,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'all-notes' ? 'true' : undefined}
               className={styles.toolBtn}
+              onPointerDown={(e) => handleAuxPointerDown('all-notes', e)}
               onClick={onToggleAllNotes}
               title={hasNotes ? '清空盘面候选数' : '一键填满合法候选数'}
             >
@@ -266,7 +338,9 @@ export function DrillControls({
             </button>
             <button
               type="button"
+              data-pressed={pressedKey === 'hint' ? 'true' : undefined}
               className={`${styles.toolBtn} ${styles.hintBtn}`}
+              onPointerDown={(e) => handleAuxPointerDown('hint', e)}
               onClick={onRequestHint}
               title="查看最短双值格反证链 (H)"
             >

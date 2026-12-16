@@ -1,5 +1,6 @@
 import { GRID_SIZE, POPCOUNT_512 } from '../../core/constants.ts';
 import { getErrorCells, hasAnyNotes, type GameState } from '../state/board-state.ts';
+import type { DrillState } from '../state/drill-meta.ts';
 import type { HapticPattern } from './haptics.ts';
 import type { TactileSoundCue } from './tactile-audio.ts';
 
@@ -226,6 +227,162 @@ export function detectGameTransitionFeedback(
 
   // 4. Cell selection / digit lock
   if (prev.selectedCell !== next.selectedCell || prev.activeDigit !== next.activeDigit) {
+    return {
+      cellEffect: null,
+      soundCue: 'tap',
+      haptic: 'light',
+      isValidPlacement: false,
+    };
+  }
+
+  return EMPTY_FEEDBACK;
+}
+
+function isSameDrillSession(prev: DrillState, next: DrillState): boolean {
+  return (
+    prev.level === next.level &&
+    prev.puzzleIndex === next.puzzleIndex &&
+    prev.endgame === next.endgame
+  );
+}
+
+/**
+ * Pure transition classifier for Contradiction Drill mode, deriving cell micro-animation,
+ * NES 2A03 sound cue, and haptic pattern.
+ */
+export function detectDrillTransitionFeedback(
+  prev: DrillState,
+  next: DrillState,
+): GameTransitionFeedback {
+  if (prev === next) return EMPTY_FEEDBACK;
+  if (!isSameDrillSession(prev, next)) return EMPTY_FEEDBACK;
+
+  // 1. Solved drill endgame -> victory brass fanfare
+  if (prev.status === 'playing' && next.status === 'solved') {
+    return {
+      cellEffect:
+        next.solvedCell !== null ? { cell: next.solvedCell, kind: 'placed' } : null,
+      soundCue: 'win',
+      haptic: 'medium',
+      isValidPlacement: false,
+    };
+  }
+
+  // 2. Wrong attempt (contradiction not proven / wrong digit)
+  if (
+    next.attempts > prev.attempts ||
+    (next.wrongCell !== null && next.wrongCell !== prev.wrongCell)
+  ) {
+    return {
+      cellEffect: next.wrongCell !== null ? { cell: next.wrongCell, kind: 'error' } : null,
+      soundCue: 'error',
+      haptic: 'error',
+      isValidPlacement: false,
+    };
+  }
+
+  // 3. Scratch-mode deduction steps (blue temporary placements)
+  if (prev.scratchOrder !== next.scratchOrder) {
+    if (next.scratchOrder.length > prev.scratchOrder.length) {
+      const lastCell = next.scratchOrder[next.scratchOrder.length - 1];
+      return {
+        cellEffect: lastCell !== undefined ? { cell: lastCell, kind: 'placed' } : null,
+        soundCue: 'place',
+        haptic: 'light',
+        isValidPlacement: true,
+      };
+    }
+    if (next.scratchOrder.length < prev.scratchOrder.length) {
+      return {
+        cellEffect: null,
+        soundCue: 'erase',
+        haptic: 'light',
+        isValidPlacement: false,
+      };
+    }
+  }
+
+  // 4. Notes changes
+  if (prev.notes !== next.notes) {
+    let changedCell = -1;
+    let changedCount = 0;
+    for (let i = 0; i < GRID_SIZE; i++) {
+      if (prev.notes[i] !== next.notes[i]) {
+        changedCell = i;
+        changedCount++;
+      }
+    }
+
+    if (changedCount === 1 && changedCell !== -1) {
+      const diffMask = (prev.notes[changedCell]! ^ next.notes[changedCell]!) & 0x1ff;
+      const flippedBits = POPCOUNT_512[diffMask] ?? 0;
+      if (next.notes[changedCell] === 0 && flippedBits > 1) {
+        return {
+          cellEffect: null,
+          soundCue: 'erase',
+          haptic: 'light',
+          isValidPlacement: false,
+        };
+      }
+      return {
+        cellEffect: { cell: changedCell, kind: 'noted' },
+        soundCue: 'note',
+        haptic: 'light',
+        isValidPlacement: false,
+      };
+    }
+
+    if (changedCount > 1) {
+      const clearedAll = !hasAnyNotes(next.notes);
+      return {
+        cellEffect: null,
+        soundCue: clearedAll ? 'erase' : 'note',
+        haptic: 'light',
+        isValidPlacement: false,
+      };
+    }
+  }
+
+  // 5. Mode / helper toggles
+  if (prev.notesMode !== next.notesMode) {
+    return {
+      cellEffect: null,
+      soundCue: next.notesMode ? 'toggle-on' : 'toggle-off',
+      haptic: 'light',
+      isValidPlacement: false,
+    };
+  }
+  if (prev.scratchMode !== next.scratchMode) {
+    return {
+      cellEffect: null,
+      soundCue: next.scratchMode ? 'toggle-on' : 'toggle-off',
+      haptic: 'light',
+      isValidPlacement: false,
+    };
+  }
+  if (prev.highlightBivalue !== next.highlightBivalue) {
+    return {
+      cellEffect: null,
+      soundCue: next.highlightBivalue ? 'toggle-on' : 'toggle-off',
+      haptic: 'light',
+      isValidPlacement: false,
+    };
+  }
+  if (prev.inputMode !== next.inputMode) {
+    return {
+      cellEffect: null,
+      soundCue: next.inputMode === 'digit-first' ? 'toggle-on' : 'toggle-off',
+      haptic: 'light',
+      isValidPlacement: false,
+    };
+  }
+
+  // 6. Cell selection / digit lock / chain stepping
+  if (
+    prev.selectedCell !== next.selectedCell ||
+    prev.activeDigit !== next.activeDigit ||
+    prev.chainStepIndex !== next.chainStepIndex
+  ) {
     return {
       cellEffect: null,
       soundCue: 'tap',

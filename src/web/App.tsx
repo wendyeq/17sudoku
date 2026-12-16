@@ -103,7 +103,11 @@ import { Header } from './components/Header.tsx';
 import { StatsDialog } from './components/StatsDialog.tsx';
 import { Keypad } from './components/Keypad.tsx';
 import type { ImportFeedback } from './components/SettingsDialog.tsx';
-import { detectGameTransitionFeedback } from './utils/cell-feedback.ts';
+import {
+  detectDrillTransitionFeedback,
+  detectGameTransitionFeedback,
+  type GameTransitionFeedback,
+} from './utils/cell-feedback.ts';
 import { detectCompletedPulses } from './utils/completion-pulse.ts';
 import { triggerHaptic } from './utils/haptics.ts';
 import type { PauseTip } from './utils/pause-tips.ts';
@@ -330,6 +334,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     readonly cells: ReadonlyMap<number, number>;
   }>({ seq: 0, cells: EMPTY_PULSE_CELLS });
   const [cellEffect, setCellEffect] = useState<BoardCellEffect | null>(null);
+  const [drillCellEffect, setDrillCellEffect] = useState<BoardCellEffect | null>(null);
   const [pauseTip, setPauseTip] = useState<PauseTip | null>(null);
 
   const hydratedRef = useRef(false);
@@ -342,8 +347,12 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const pulseTimerRef = useRef<number | null>(null);
   const cellEffectTimerRef = useRef<number | null>(null);
   const cellEffectSeqRef = useRef(0);
+  const drillCellEffectTimerRef = useRef<number | null>(null);
+  const drillCellEffectSeqRef = useRef(0);
   const placeComboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
   const lastFeedbackGameRef = useRef<GameState | null>(null);
+  const lastFeedbackDrillRef = useRef<DrillState | null>(null);
+  const prevDrillForEffectsRef = useRef<DrillState | null>(null);
   const pulsedUnitsRef = useRef<Set<string>>(new Set());
   const prevGameForEffectsRef = useRef<GameState | null>(null);
   const lastPauseTipIdRef = useRef<string | null>(null);
@@ -399,34 +408,37 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     setPulseState((cur) => (cur.cells.size > 0 ? { ...cur, cells: EMPTY_PULSE_CELLS } : cur));
   }, []);
 
+  const playFeedbackCues = useCallback((feedback: GameTransitionFeedback) => {
+    const soundEnabled = resolveSoundEnabled(settingsRef.current);
+    const hapticsEnabled = resolveHapticsEnabled(settingsRef.current);
+
+    let comboStep: number | undefined;
+    if (feedback.isValidPlacement) {
+      const now = Date.now();
+      if (now - placeComboRef.current.lastAt <= 1800) {
+        placeComboRef.current.count += 1;
+      } else {
+        placeComboRef.current.count = 0;
+      }
+      placeComboRef.current.lastAt = now;
+      comboStep = placeComboRef.current.count;
+    } else if (feedback.soundCue === 'error' || feedback.soundCue === 'win') {
+      placeComboRef.current = { count: 0, lastAt: 0 };
+    }
+
+    if (feedback.soundCue) {
+      playTactileSound(feedback.soundCue, soundEnabled, { comboStep });
+    }
+    if (feedback.haptic) {
+      triggerHaptic(feedback.haptic, hapticsEnabled);
+    }
+  }, []);
+
   const emitTransitionAudioHaptic = useCallback(
     (prev: GameState, next: GameState, hasUnitCompletion: boolean) => {
-      const soundEnabled = resolveSoundEnabled(settingsRef.current);
-      const hapticsEnabled = resolveHapticsEnabled(settingsRef.current);
-      const feedback = detectGameTransitionFeedback(prev, next, hasUnitCompletion);
-
-      let comboStep: number | undefined;
-      if (feedback.isValidPlacement) {
-        const now = Date.now();
-        if (now - placeComboRef.current.lastAt <= 1800) {
-          placeComboRef.current.count += 1;
-        } else {
-          placeComboRef.current.count = 0;
-        }
-        placeComboRef.current.lastAt = now;
-        comboStep = placeComboRef.current.count;
-      } else if (feedback.soundCue === 'error' || feedback.soundCue === 'win') {
-        placeComboRef.current = { count: 0, lastAt: 0 };
-      }
-
-      if (feedback.soundCue) {
-        playTactileSound(feedback.soundCue, soundEnabled, { comboStep });
-      }
-      if (feedback.haptic) {
-        triggerHaptic(feedback.haptic, hapticsEnabled);
-      }
+      playFeedbackCues(detectGameTransitionFeedback(prev, next, hasUnitCompletion));
     },
-    [],
+    [playFeedbackCues],
   );
 
   const updateGameWithFeedback = useCallback(
@@ -446,6 +458,23 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       setGame(next);
     },
     [emitTransitionAudioHaptic],
+  );
+
+  const updateDrillWithFeedback = useCallback(
+    (updater: (prev: DrillState, mod: DrillStoreModule) => DrillState) => {
+      const prev = drillRef.current;
+      const mod = drillStoreRef.current;
+      if (!prev || !mod) return;
+      const next = updater(prev, mod);
+      if (next === prev) return;
+
+      unlockTactileAudio(resolveSoundEnabled(settingsRef.current));
+      playFeedbackCues(detectDrillTransitionFeedback(prev, next));
+      lastFeedbackDrillRef.current = next;
+      drillRef.current = next;
+      setDrill(next);
+    },
+    [playFeedbackCues],
   );
 
   const resetWinCeremony = useCallback(() => {
@@ -507,8 +536,40 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         window.clearTimeout(cellEffectTimerRef.current);
         cellEffectTimerRef.current = null;
       }
+      if (drillCellEffectTimerRef.current !== null) {
+        window.clearTimeout(drillCellEffectTimerRef.current);
+        drillCellEffectTimerRef.current = null;
+      }
     };
   }, [clearHonorTimer]);
+
+  // Detect drill-mode cell micro-animations and fallback audio/haptics (e.g. keyboard shortcuts)
+  useEffect(() => {
+    const prev = prevDrillForEffectsRef.current;
+    prevDrillForEffectsRef.current = drill;
+    if (!drill || !prev) return;
+
+    const feedback = detectDrillTransitionFeedback(prev, drill);
+    if (feedback.cellEffect) {
+      const nextSeq = ++drillCellEffectSeqRef.current;
+      setDrillCellEffect({
+        seq: nextSeq,
+        cell: feedback.cellEffect.cell,
+        kind: feedback.cellEffect.kind,
+      });
+      if (drillCellEffectTimerRef.current !== null) {
+        window.clearTimeout(drillCellEffectTimerRef.current);
+      }
+      drillCellEffectTimerRef.current = window.setTimeout(() => {
+        drillCellEffectTimerRef.current = null;
+        setDrillCellEffect((cur) => (cur && cur.seq === nextSeq ? null : cur));
+      }, 240);
+    }
+
+    if (lastFeedbackDrillRef.current !== drill) {
+      playFeedbackCues(feedback);
+    }
+  }, [drill, playFeedbackCues]);
 
   // Detect mid-game row/col/box/digit completion pulses, cell micro-animations, and pause-overlay transitions
   useEffect(() => {
@@ -1772,12 +1833,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 scratchGrid={drill.scratchGrid}
                 scratchOrder={drill.scratchOrder}
                 extraErrorCells={drillConflictCells}
+                cellEffect={drillCellEffect}
                 onCellTap={(cell) =>
-                  setDrill((prev) =>
-                    prev && drillStoreRef.current
-                      ? drillStoreRef.current.tapDrillCell(prev, cell)
-                      : prev,
-                  )
+                  updateDrillWithFeedback((prev, mod) => mod.tapDrillCell(prev, cell))
                 }
                 onResume={() => {}}
               />
@@ -1785,102 +1843,48 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
                 <LazyDrillControls
                   drill={drill}
                   onPressDigit={(digit) =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.pressDrillDigit(prev, digit)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.pressDrillDigit(prev, digit))
                   }
                   onErase={() =>
-                    setDrill((prev) =>
-                      prev && prev.selectedCell !== null && drillStoreRef.current
-                        ? drillStoreRef.current.eraseDrillCell(prev, prev.selectedCell)
-                        : prev,
+                    updateDrillWithFeedback((prev, mod) =>
+                      prev.selectedCell !== null ? mod.eraseDrillCell(prev, prev.selectedCell) : prev,
                     )
                   }
                   onToggleBivalue={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.toggleDrillHighlightBivalue(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.toggleDrillHighlightBivalue(prev))
                   }
                   onToggleScratch={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.toggleDrillScratchMode(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.toggleDrillScratchMode(prev))
                   }
                   onUndoScratch={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.undoDrillScratch(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.undoDrillScratch(prev))
                   }
                   onClearScratch={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.clearDrillScratch(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.clearDrillScratch(prev))
                   }
                   onToggleNotes={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.toggleDrillNotesMode(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.toggleDrillNotesMode(prev))
                   }
                   onToggleAllNotes={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.toggleDrillAllNotes(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.toggleDrillAllNotes(prev))
                   }
                   onChangeInputMode={(mode) =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.setDrillInputMode(prev, mode)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.setDrillInputMode(prev, mode))
                   }
                   onRequestHint={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.requestDrillHint(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.requestDrillHint(prev))
                   }
                   onApplyHint={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.applyDrillHintSolution(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.applyDrillHintSolution(prev))
                   }
                   onDismissHint={() =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.dismissDrillHint(prev)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.dismissDrillHint(prev))
                   }
                   onStepChain={(delta) =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.stepDrillChain(prev, delta)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.stepDrillChain(prev, delta))
                   }
                   onSelectChainStep={(idx) =>
-                    setDrill((prev) =>
-                      prev && drillStoreRef.current
-                        ? drillStoreRef.current.setDrillChainStep(prev, idx)
-                        : prev,
-                    )
+                    updateDrillWithFeedback((prev, mod) => mod.setDrillChainStep(prev, idx))
                   }
                   onNextDrill={handleNextDrill}
                 />

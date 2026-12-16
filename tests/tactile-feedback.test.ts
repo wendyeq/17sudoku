@@ -19,7 +19,11 @@ import {
   undo,
   type GameSettings,
 } from '../src/web/state/game-store.ts';
-import { detectGameTransitionFeedback } from '../src/web/utils/cell-feedback.ts';
+import {
+  detectDrillTransitionFeedback,
+  detectGameTransitionFeedback,
+} from '../src/web/utils/cell-feedback.ts';
+import type { DrillState } from '../src/web/state/drill-meta.ts';
 import { triggerHaptic } from '../src/web/utils/haptics.ts';
 import { playTactileSound, unlockTactileAudio } from '../src/web/utils/tactile-audio.ts';
 
@@ -236,6 +240,102 @@ describe('detectGameTransitionFeedback', () => {
     const base = createBaseGame('conflict');
     expect(detectGameTransitionFeedback(base, tickTimer(base, 1), false).soundCue).toBeNull();
     expect(detectGameTransitionFeedback(base, setPaused(base, true), false).soundCue).toBeNull();
+  });
+});
+
+describe('detectDrillTransitionFeedback', () => {
+  function createMockDrillState(): DrillState {
+    const emptyGrid = new Uint8Array(81);
+    const emptyNotes = new Uint16Array(81);
+    const endgame = {
+      sourcePuzzle: '0'.repeat(81),
+      grid: emptyGrid,
+      solution: emptyGrid,
+      candidates: emptyNotes,
+      emptyCount: 10,
+      bivalueCells: [10],
+      directSingleCells: new Set<number>(),
+      chain: {
+        startCell: 10,
+        startCandidates: [1 as Digit, 2 as Digit] as const,
+        assumedDigit: 1 as Digit,
+        provenDigit: 2 as Digit,
+        depth: 2,
+        steps: [],
+        contradiction: { kind: 'empty-cell' as const, cell: 11, cells: [11] },
+        explanation: '',
+      },
+    };
+    return {
+      level: 'short',
+      puzzleIndex: 0,
+      endgame,
+      grid: new Uint8Array(81),
+      notes: new Uint16Array(81),
+      selectedCell: null,
+      activeDigit: null,
+      inputMode: 'cell-first',
+      notesMode: false,
+      highlightBivalue: true,
+      scratchMode: false,
+      scratchGrid: new Uint8Array(81),
+      scratchOrder: [],
+      status: 'playing',
+      attempts: 0,
+      wrongCell: null,
+      wrongMessage: null,
+      guideMessage: null,
+      activeChain: null,
+      chainStepIndex: 0,
+      usedHint: false,
+      solvedCell: null,
+      solvedDigit: null,
+      statsRecorded: false,
+    };
+  }
+
+  it('emits win fanfare on drill solved, error shake on wrong attempt, and place/erase on scratch steps', () => {
+    const base = createMockDrillState();
+
+    const solved: DrillState = { ...base, status: 'solved', solvedCell: 10, solvedDigit: 2 };
+    expect(detectDrillTransitionFeedback(base, solved)).toEqual({
+      cellEffect: { cell: 10, kind: 'placed' },
+      soundCue: 'win',
+      haptic: 'medium',
+      isValidPlacement: false,
+    });
+
+    const wrong: DrillState = { ...base, attempts: 1, wrongCell: 10, wrongMessage: '不对' };
+    expect(detectDrillTransitionFeedback(base, wrong)).toEqual({
+      cellEffect: { cell: 10, kind: 'error' },
+      soundCue: 'error',
+      haptic: 'error',
+      isValidPlacement: false,
+    });
+
+    const scratchAdded: DrillState = { ...base, scratchMode: true, scratchOrder: [15] };
+    expect(detectDrillTransitionFeedback({ ...base, scratchMode: true }, scratchAdded)).toEqual({
+      cellEffect: { cell: 15, kind: 'placed' },
+      soundCue: 'place',
+      haptic: 'light',
+      isValidPlacement: true,
+    });
+
+    const scratchUndone: DrillState = { ...scratchAdded, scratchOrder: [] };
+    expect(detectDrillTransitionFeedback(scratchAdded, scratchUndone)).toEqual({
+      cellEffect: null,
+      soundCue: 'erase',
+      haptic: 'light',
+      isValidPlacement: false,
+    });
+  });
+
+  it('emits toggle and tap cues for drill helpers and cell selection', () => {
+    const base = createMockDrillState();
+    expect(detectDrillTransitionFeedback(base, { ...base, scratchMode: true }).soundCue).toBe('toggle-on');
+    expect(detectDrillTransitionFeedback(base, { ...base, highlightBivalue: false }).soundCue).toBe('toggle-off');
+    expect(detectDrillTransitionFeedback(base, { ...base, selectedCell: 10 }).soundCue).toBe('tap');
+    expect(detectDrillTransitionFeedback(base, { ...base, chainStepIndex: 1 }).soundCue).toBe('tap');
   });
 });
 
