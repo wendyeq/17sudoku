@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DIFFICULTY_TIERS } from '../../core/constants.ts';
 import type { PlayerStats } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/tier-labels.ts';
-import { formatDuration, formatPercent } from '../utils/format.ts';
+import { formatDuration } from '../utils/format.ts';
 import { DailyCalendar } from './DailyCalendar.tsx';
 import { ModalDialog } from './ModalDialog.tsx';
 import styles from './StatsDialog.module.css';
@@ -144,12 +144,6 @@ export function StatsDialog({
                     <span className={styles.k}>平均</span>
                     <span className={styles.v}>
                       {avgSec !== null ? formatDuration(avgSec) : '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className={styles.k}>无错率</span>
-                    <span className={styles.v}>
-                      {formatPercent(t.mistakeFreeCount, t.completedCount)}
                     </span>
                   </div>
                 </div>
