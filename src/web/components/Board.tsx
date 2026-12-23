@@ -14,12 +14,20 @@ import {
   DIGITS,
   POPCOUNT_512,
   ROW_OF,
-  arePeers,
   cellLabel,
   maskToDigits,
 } from '../../core/constants.ts';
 import type { Digit } from '../../core/types.ts';
-import { getErrorCells, getVisibleNotes, type GameState } from '../state/board-state.ts';
+import {
+  areVariantPeers,
+  isDiagonalCell,
+} from '../../core/variants.ts';
+import {
+  getErrorCells,
+  getVisibleNotes,
+  resolveGameVariant,
+  type GameState,
+} from '../state/board-state.ts';
 import { computePureLegalCandidates } from '../state/grid-utils.ts';
 import { buildHintHighlights, type ChainOverlayInfo } from '../state/hint-highlights.ts';
 import type { CellEffectKind } from '../utils/cell-feedback.ts';
@@ -124,13 +132,15 @@ export function Board({
     () => buildHintHighlights(game.activeHint, chainOverlay),
     [game.activeHint, chainOverlay],
   );
+  const variant = resolveGameVariant(game);
+  const isDiagonal = variant === 'diagonal';
   const legalCandidates = useMemo(
-    () => (highlightBivalue ? computePureLegalCandidates(game.grid) : null),
-    [highlightBivalue, game.grid],
+    () => (highlightBivalue ? computePureLegalCandidates(game.grid, variant) : null),
+    [highlightBivalue, game.grid, variant],
   );
   const visibleNotes = useMemo(
-    () => getVisibleNotes(game.grid, game.notes),
-    [game.grid, game.notes],
+    () => getVisibleNotes(game.grid, game.notes, variant),
+    [game.grid, game.notes, variant],
   );
   const scratchStepMap = useMemo(() => {
     const map = new Map<number, number>();
@@ -198,7 +208,7 @@ export function Board({
         ref={gridRef}
         className={styles.grid}
         role="grid"
-        aria-label="9×9 数独棋盘"
+        aria-label={isDiagonal ? '9×9 对角线数独棋盘' : '9×9 数独棋盘'}
         aria-hidden={hasOverlay}
       >
         {Array.from({ length: 9 }, (_, row) => (
@@ -208,10 +218,11 @@ export function Board({
               const value = game.grid[cell]!;
               const isGiven = game.puzzle[cell] !== 0;
               const isSelected = game.selectedCell === cell;
+              const isDiag = isDiagonal && isDiagonalCell(cell);
               const isPeer =
                 game.selectedCell !== null &&
                 !isSelected &&
-                arePeers(game.selectedCell, cell);
+                areVariantPeers(game.selectedCell, cell, variant);
               const isSameDigit =
                 highlightedDigit !== 0 && value === highlightedDigit && !isSelected;
 
@@ -240,8 +251,9 @@ export function Board({
               const classNames = [styles.cell];
               if (col === 2 || col === 5) classNames.push(styles.boxRight);
               if (row === 2 || row === 5) classNames.push(styles.boxBottom);
+              if (isDiag && !isPeer) classNames.push(styles.diagCell);
               if (isBivalue) classNames.push(styles.bivalue);
-              if (isPeer) classNames.push(styles.peer);
+              if (isPeer) classNames.push(isDiag ? styles.diagPeer : styles.peer);
               if (scratchDigit !== undefined) classNames.push(styles.scratchCell);
               if (isSameDigit) classNames.push(styles.sameDigit);
               if (isSelected) classNames.push(styles.selected);

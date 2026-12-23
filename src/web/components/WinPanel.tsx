@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { formatDailyIssueTag } from '../packs/daily.ts';
-import type { GameState, PlayerStats } from '../state/game-store.ts';
+import {
+  resolveGameVariant,
+  type GameState,
+  type PlayerStats,
+} from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from '../utils/format.ts';
 import { CheckIcon, StarIcon } from './Icons.tsx';
@@ -64,11 +68,13 @@ export function WinPanel({
     );
   }
 
-  const isDaily = game.source.kind === 'daily';
-  const isClue17 = game.source.tier === 'clue17';
+  const isDiagonal = resolveGameVariant(game) === 'diagonal';
+  const isDaily = !isDiagonal && game.source.kind === 'daily';
+  const isClue17 = !isDiagonal && game.source.tier === 'clue17';
   const tierLabel = TIER_LABELS[game.source.tier].zh;
-  const title =
-    game.source.kind === 'daily'
+  const title = isDiagonal
+    ? `对角线 · ${tierLabel} #${game.source.puzzleIndex + 1} 通关`
+    : game.source.kind === 'daily'
       ? `${formatDailyIssueTag(game.source.dateKey)} 已完成 · ${tierLabel}`
       : `${tierLabel} #${game.source.puzzleIndex + 1} 通关`;
   const nextLabel = isDaily ? `开始${tierLabel}新局` : '下一题';

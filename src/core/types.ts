@@ -22,7 +22,11 @@ export type SolveFlag = 'L' | 'G';
 
 export type DifficultyTier = 'easy' | 'medium' | 'hard' | 'clue17';
 
-export type UnitType = 'row' | 'col' | 'box';
+export type SudokuVariant = 'classic' | 'diagonal';
+
+export type DiagonalTier = 'easy' | 'medium' | 'hard';
+
+export type UnitType = 'row' | 'col' | 'box' | 'diag';
 
 export interface TechniqueMeta {
   readonly code: TechniqueCode;
@@ -65,7 +69,13 @@ export interface BitSolveResult {
   readonly error?: string;
 }
 
+export interface BitSolveOptions {
+  readonly limit?: number;
+  readonly variant?: SudokuVariant;
+}
+
 export interface HumanSolveOptions {
+  readonly variant?: SudokuVariant;
   readonly recordSteps?: boolean;
   readonly maxSteps?: number;
   readonly stopOnFirstStep?: boolean;
@@ -183,12 +193,37 @@ export interface PackManifest {
   readonly tiers: Record<DifficultyTier, PackTierManifest>;
 }
 
+export interface DiagonalTierManifest {
+  readonly tier: DiagonalTier;
+  readonly file: string;
+  readonly count: number;
+  readonly bytes: number;
+  readonly sha256: string;
+  readonly clueRange: readonly [number, number];
+  readonly levelRange: readonly [number, number];
+  readonly logicalCount: number;
+  readonly guessCount: number;
+  readonly minScore: number;
+  readonly maxScore: number;
+}
+
+export interface DiagonalManifest {
+  readonly version: number;
+  readonly format: 'pack-a-v1';
+  readonly variant: 'diagonal';
+  readonly generatedAt: string;
+  readonly seed: number;
+  readonly totalPuzzles: number;
+  readonly tiers: Record<DiagonalTier, DiagonalTierManifest>;
+}
+
 export type ChainLinkReason =
   | 'assume'
   | 'naked-single'
   | 'hidden-box'
   | 'hidden-row'
-  | 'hidden-col';
+  | 'hidden-col'
+  | 'hidden-diag';
 
 export interface ChainInferenceStep {
   readonly cell: number;
@@ -222,6 +257,7 @@ export interface ContradictionChain {
 }
 
 export interface ContradictionChainOptions {
+  readonly variant?: SudokuVariant;
   readonly maxDepth?: number;
   readonly minDepth?: number;
   readonly initialCandidates?: Uint16Array;

@@ -1,16 +1,9 @@
 import {
   ALL_CANDIDATES,
-  BOX_OF,
-  COL_OF,
   DIGIT_BIT,
   GRID_SIZE,
-  IS_PEER,
   LOWEST_DIGIT_512,
-  PEERS,
   POPCOUNT_512,
-  ROW_OF,
-  UNITS,
-  UNIT_META,
   cellLabel,
 } from './constants.ts';
 import { parsePuzzle, solveFirstSolution } from './bit-solver.ts';
@@ -24,8 +17,10 @@ import type {
   Digit,
   DrillEndgame,
   DrillLevel,
+  SudokuVariant,
   UnitType,
 } from './types.ts';
+import { getTopology, type VariantTopology } from './variants.ts';
 
 function parseInputGrid(input: string | Uint8Array): Uint8Array {
   if (typeof input === 'string') {
@@ -44,26 +39,32 @@ function parseInputGrid(input: string | Uint8Array): Uint8Array {
 /**
  * Computes pure legal 9-bit candidate masks from placed digits on `grid`.
  */
-export function computePureLegalCandidates(grid: Uint8Array): Uint16Array {
-  const rowUsed = new Uint16Array(9);
-  const colUsed = new Uint16Array(9);
-  const boxUsed = new Uint16Array(9);
+export function computePureLegalCandidates(
+  grid: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): Uint16Array {
+  const topo = getTopology(variant);
+  const unitUsed = new Uint16Array(topo.unitCount);
 
-  for (let i = 0; i < GRID_SIZE; i++) {
-    const v = grid[i]!;
-    if (v === 0) continue;
-    const bit = DIGIT_BIT[v]!;
-    rowUsed[ROW_OF[i]!]! |= bit;
-    colUsed[COL_OF[i]!]! |= bit;
-    boxUsed[BOX_OF[i]!]! |= bit;
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
+    let mask = 0;
+    for (let k = 0; k < 9; k++) {
+      const v = grid[cells[k]!]!;
+      if (v !== 0) mask |= DIGIT_BIT[v]!;
+    }
+    unitUsed[u] = mask;
   }
 
   const cand = new Uint16Array(GRID_SIZE);
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0) {
-      cand[i] =
-        ALL_CANDIDATES &
-        ~(rowUsed[ROW_OF[i]!]! | colUsed[COL_OF[i]!]! | boxUsed[BOX_OF[i]!]!);
+      let used = 0;
+      const cellUnits = topo.cellUnits[i]!;
+      for (let k = 0; k < cellUnits.length; k++) {
+        used |= unitUsed[cellUnits[k]!]!;
+      }
+      cand[i] = ALL_CANDIDATES & ~used;
     }
   }
   return cand;
@@ -85,7 +86,12 @@ export function collectBivalueCells(grid: Uint8Array, candidates: Uint16Array): 
 /**
  * Returns all empty cells currently solvable immediately via L1 Naked Single or L2 Hidden Single.
  */
-export function collectDirectSingleCells(grid: Uint8Array, candidates: Uint16Array): Set<number> {
+export function collectDirectSingleCells(
+  grid: Uint8Array,
+  candidates: Uint16Array,
+  variant: SudokuVariant = 'classic',
+): Set<number> {
+  const topo = getTopology(variant);
   const singles = new Set<number>();
 
   for (let i = 0; i < GRID_SIZE; i++) {
@@ -94,8 +100,8 @@ export function collectDirectSingleCells(grid: Uint8Array, candidates: Uint16Arr
     }
   }
 
-  for (let u = 0; u < 27; u++) {
-    const cells = UNITS[u]!;
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
     let once = 0;
     let more = 0;
     for (let k = 0; k < 9; k++) {
@@ -120,12 +126,16 @@ export function collectDirectSingleCells(grid: Uint8Array, candidates: Uint16Arr
   return singles;
 }
 
-function hasAnyContradiction(grid: Uint8Array, cand: Uint16Array): boolean {
+function hasAnyContradiction(
+  grid: Uint8Array,
+  cand: Uint16Array,
+  topo: VariantTopology,
+): boolean {
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0 && cand[i] === 0) return true;
   }
-  for (let u = 0; u < 27; u++) {
-    const cells = UNITS[u]!;
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
     let placed = 0;
     let cm = 0;
     for (let k = 0; k < 9; k++) {
@@ -156,6 +166,7 @@ interface RawContradiction {
 function unitReason(unitType: UnitType): ChainLinkReason {
   if (unitType === 'box') return 'hidden-box';
   if (unitType === 'row') return 'hidden-row';
+  if (unitType === 'diag') return 'hidden-diag';
   return 'hidden-col';
 }
 
@@ -163,6 +174,7 @@ function formatUnitShort(type: UnitType, index: number): string {
   const n = index + 1;
   if (type === 'row') return `Row ${n}`;
   if (type === 'col') return `Col ${n}`;
+  if (type === 'diag') return index === 0 ? 'Main Diagonal' : 'Anti-Diagonal';
   return `Box ${n}`;
 }
 
@@ -191,6 +203,7 @@ function buildChainExplanation(
 function probeAssumption(
   origGrid: Uint8Array,
   origCand: Uint16Array,
+  topo: VariantTopology,
   startCell: number,
   startCandidates: readonly [Digit, Digit],
   assumedDigit: Digit,
@@ -214,8 +227,8 @@ function probeAssumption(
     placedBy[cell] = stepIdx;
     const bit = DIGIT_BIT[digit]!;
     const clearBit = ~bit;
-    const peers = PEERS[cell]!;
-    for (let k = 0; k < 20; k++) {
+    const peers = topo.peers[cell]!;
+    for (let k = 0; k < peers.length; k++) {
       const p = peers[k]!;
       if ((cand[p]! & bit) !== 0) {
         cand[p]! &= clearBit;
@@ -251,11 +264,10 @@ function probeAssumption(
       }
     }
 
-    // 2. Unit-level missing-digit contradiction (prefer box -> row -> col)
-    // UNITS order is rows (0..8), cols (9..17), boxes (18..26); scan boxes first for locality
-    for (let pass = 0; pass < 27; pass++) {
-      const u = pass < 9 ? pass + 18 : pass - 9;
-      const cells = UNITS[u]!;
+    // 2. Unit-level missing-digit contradiction (prefer box -> row -> col -> diag)
+    for (let pass = 0; pass < topo.boxFirstOrder.length; pass++) {
+      const u = topo.boxFirstOrder[pass]!;
+      const cells = topo.units[u]!;
       let placedMask = 0;
       let candMask = 0;
       for (let k = 0; k < 9; k++) {
@@ -268,7 +280,7 @@ function probeAssumption(
       if (missingMask !== 0) {
         const bit = missingMask & -missingMask;
         const digit = LOWEST_DIGIT_512[bit] as Digit;
-        const meta = UNIT_META[u]!;
+        const meta = topo.unitMeta[u]!;
         const deps = new Set<number>();
         const involvedCells: number[] = [];
         for (let k = 0; k < 9; k++) {
@@ -306,7 +318,7 @@ function probeAssumption(
       if (grid[i] !== 0) continue;
       const m = cand[i]!;
       if (POPCOUNT_512[m] !== 1) continue;
-      if (IS_PEER[lastCell * GRID_SIZE + i] === 1) {
+      if (topo.isPeer[lastCell * GRID_SIZE + i] === 1) {
         fallbackNsCell = i;
         break;
       }
@@ -334,10 +346,10 @@ function probeAssumption(
       };
     }
 
-    // 2. Hidden Single: scan boxes first (18..26), then rows (0..8), then cols (9..17)
-    for (let pass = 0; pass < 27; pass++) {
-      const u = pass < 9 ? pass + 18 : pass - 9;
-      const cells = UNITS[u]!;
+    // 2. Hidden Single: scan boxes first, then rows, cols, optional diagonals
+    for (let pass = 0; pass < topo.boxFirstOrder.length; pass++) {
+      const u = topo.boxFirstOrder[pass]!;
+      const cells = topo.units[u]!;
       let once = 0;
       let more = 0;
       for (let k = 0; k < 9; k++) {
@@ -360,7 +372,7 @@ function probeAssumption(
       }
       if (targetCell === -1) continue;
 
-      const meta = UNIT_META[u]!;
+      const meta = topo.unitMeta[u]!;
       const deps = new Set<number>();
       for (let k = 0; k < 9; k++) {
         const c = cells[k]!;
@@ -475,7 +487,7 @@ function probeAssumption(
 /**
  * Lower score is better (more intuitive for mental simulation).
  */
-function scoreChain(chain: ContradictionChain): number {
+function scoreChain(chain: ContradictionChain, topo: VariantTopology): number {
   let score = chain.depth * 100;
 
   // Slightly prefer 2..4 step chains over 1-step trivialities or 5-step deep chains
@@ -484,11 +496,17 @@ function scoreChain(chain: ContradictionChain): number {
   for (let i = 1; i < chain.steps.length; i++) {
     const s = chain.steps[i]!;
     if (s.reason === 'hidden-box') score += 12;
-    else if (s.reason === 'hidden-row' || s.reason === 'hidden-col') score += 26;
+    else if (
+      s.reason === 'hidden-row' ||
+      s.reason === 'hidden-col' ||
+      s.reason === 'hidden-diag'
+    ) {
+      score += 26;
+    }
 
     // Reward spatial locality between consecutive steps
     const prev = chain.steps[i - 1]!;
-    if (IS_PEER[prev.cell * GRID_SIZE + s.cell] === 1) {
+    if (topo.isPeer[prev.cell * GRID_SIZE + s.cell] === 1) {
       score -= 8;
     }
   }
@@ -510,13 +528,15 @@ export function findContradictionChain(
   input: string | Uint8Array,
   options: ContradictionChainOptions = {},
 ): ContradictionChain | null {
+  const variant = options.variant ?? 'classic';
+  const topo = getTopology(variant);
   const maxDepth = options.maxDepth ?? 5;
   const minDepth = options.minDepth ?? 1;
   const grid = parseInputGrid(input);
 
-  if (findBoardConflicts(grid).length > 0) return null;
+  if (findBoardConflicts(grid, variant).length > 0) return null;
 
-  const legal = computePureLegalCandidates(grid);
+  const legal = computePureLegalCandidates(grid, variant);
   const cand = new Uint16Array(GRID_SIZE);
   if (options.initialCandidates) {
     for (let i = 0; i < GRID_SIZE; i++) {
@@ -526,7 +546,7 @@ export function findContradictionChain(
     cand.set(legal);
   }
 
-  if (hasAnyContradiction(grid, cand)) return null;
+  if (hasAnyContradiction(grid, cand, topo)) return null;
 
   const candidatesToTry =
     options.startCell !== undefined
@@ -547,18 +567,18 @@ export function findContradictionChain(
     const d2 = LOWEST_DIGIT_512[b2] as Digit;
     const pair: readonly [Digit, Digit] = [d1, d2];
 
-    const c1 = probeAssumption(grid, cand, cell, pair, d1, d2, maxDepth, minDepth);
+    const c1 = probeAssumption(grid, cand, topo, cell, pair, d1, d2, maxDepth, minDepth);
     if (c1) {
-      const s = scoreChain(c1);
+      const s = scoreChain(c1, topo);
       if (s < bestScore) {
         best = c1;
         bestScore = s;
       }
     }
 
-    const c2 = probeAssumption(grid, cand, cell, pair, d2, d1, maxDepth, minDepth);
+    const c2 = probeAssumption(grid, cand, topo, cell, pair, d2, d1, maxDepth, minDepth);
     if (c2) {
-      const s = scoreChain(c2);
+      const s = scoreChain(c2, topo);
       if (s < bestScore) {
         best = c2;
         bestScore = s;

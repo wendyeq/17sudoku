@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DIFFICULTY_TIERS, decodeManifest, decodePack } from '../src/core/index.ts';
+import {
+  DIAGONAL_TIERS,
+  DIFFICULTY_TIERS,
+  decodeDiagonalManifest,
+  decodeManifest,
+  decodePack,
+} from '../src/core/index.ts';
 
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const MAX_UNPACKED_BYTES = 1024 * 1024; // 1 MB
@@ -210,6 +216,29 @@ function main(): void {
   }
   assert(totalPuzzles === packManifest.totalPuzzles, `Total puzzles ${totalPuzzles} !== ${packManifest.totalPuzzles}`);
 
+  // 5b. Validate diagonal manifest & 3 diagonal shards SHA-256 integrity
+  const diagManifestPath = resolve(packsDir, 'diagonal-index.json');
+  assert(existsSync(diagManifestPath), 'dist-ext/packs/diagonal-index.json is missing');
+  const diagManifest = decodeDiagonalManifest(readFileSync(diagManifestPath, 'utf8'));
+  let diagTotalPuzzles = 0;
+
+  for (const tier of DIAGONAL_TIERS) {
+    const meta = diagManifest.tiers[tier];
+    const tierPath = resolve(packsDir, meta.file);
+    assert(existsSync(tierPath), `Diagonal pack file missing in dist-ext/packs: ${meta.file}`);
+    const rawBuf = readFileSync(tierPath);
+    assert(rawBuf.length === meta.bytes, `${meta.file} byte size ${rawBuf.length} !== manifest ${meta.bytes}`);
+    const sha256 = createHash('sha256').update(rawBuf).digest('hex');
+    assert(sha256 === meta.sha256, `${meta.file} SHA-256 mismatch (got ${sha256}, expected ${meta.sha256})`);
+    const entries = decodePack(rawBuf.toString('utf8'));
+    assert(entries.length === meta.count, `${meta.file} decoded count ${entries.length} !== ${meta.count}`);
+    diagTotalPuzzles += entries.length;
+  }
+  assert(
+    diagTotalPuzzles === diagManifest.totalPuzzles,
+    `Diagonal total puzzles ${diagTotalPuzzles} !== ${diagManifest.totalPuzzles}`,
+  );
+
   // 6. Validate total unpacked size < 1 MB
   let totalBytes = 0;
   for (const file of allFiles) {
@@ -225,7 +254,7 @@ function main(): void {
   console.log(`  Permissions: ${perms.join(', ')} (no host_permissions / tabs / content_scripts)`);
   console.log(`  Icons:      ${verifiedIcons.join(', ')}`);
   console.log(`  HTML CSP:   sidepanel.html verified (0 inline scripts, 0 inline handlers)`);
-  console.log(`  Packs:      ${DIFFICULTY_TIERS.length} tiers / ${totalPuzzles} puzzles (all SHA-256 matched)`);
+  console.log(`  Packs:      ${DIFFICULTY_TIERS.length} tiers / ${totalPuzzles} classic + ${DIAGONAL_TIERS.length} tiers / ${diagTotalPuzzles} diagonal (all SHA-256 matched)`);
   console.log(`  Files:      ${allFiles.length} files`);
   console.log(`  Total size: ${(totalBytes / 1024).toFixed(1)} KB (${totalBytes} bytes < 1024 KB limit)`);
 }

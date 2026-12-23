@@ -151,3 +151,45 @@ export function transformPair(
     solution: applyTransform(solution, tf),
   };
 }
+
+/**
+ * Generates a D4 dihedral symmetry transform (4 rotations × optional reflection)
+ * plus digit relabeling. Strictly preserves both main and anti-diagonals, making it
+ * valid for Diagonal Sudoku (Sudoku X).
+ */
+export function generateDiagonalTransform(seedOrRng: number | SeededRng): BoardTransform {
+  const rng = typeof seedOrRng === 'number' ? createRng(seedOrRng) : seedOrRng;
+
+  const digits = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const digitMap = new Uint8Array(10);
+  digitMap[0] = 0;
+  for (let d = 1; d <= 9; d++) {
+    digitMap[d] = digits[d - 1]!;
+  }
+
+  const rot = rng.nextInt(4); // 0, 90, 180, 270 deg clockwise
+  const flip = (rng.nextUint32() & 1) === 1;
+  const cellMap = new Uint8Array(GRID_SIZE);
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      let nr = r;
+      let nc = c;
+      if (flip) {
+        nc = 8 - nc;
+      }
+      for (let k = 0; k < rot; k++) {
+        const tmp = nr;
+        nr = nc;
+        nc = 8 - tmp;
+      }
+      cellMap[r * 9 + c] = nr * 9 + nc;
+    }
+  }
+
+  return { digitMap, cellMap, transpose: (rot & 1) === 1 };
+}
+
+export function transformDiagonalPuzzle(puzzle: string, seed: number): string {
+  return applyTransform(puzzle, generateDiagonalTransform(seed));
+}

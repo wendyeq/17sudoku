@@ -1,22 +1,21 @@
 import {
   ALL_CANDIDATES,
-  BOX_OF,
-  COL_OF,
   DIFFICULTY_TIERS,
   DIGIT_BIT,
   DIGITS,
   GRID_SIZE,
-  PEERS,
-  ROW_OF,
 } from '../../core/constants.ts';
 import type {
   ContradictionChain,
+  DiagonalTier,
   DifficultyTier,
   Digit,
   HumanHintResult,
   PackEntry,
   PlacementChainResult,
+  SudokuVariant,
 } from '../../core/types.ts';
+import { DIAGONAL_TIERS, getTopology } from '../../core/variants.ts';
 import { getLocalDateKey, getPreviousDateKey, isValidDateKey } from '../packs/daily.ts';
 import { findBoardConflicts, isValidSolution, parsePuzzle } from './grid-utils.ts';
 
@@ -166,6 +165,7 @@ export function areSettingsEqual(a: GameSettings, b: GameSettings): boolean {
 }
 
 export interface GameState {
+  readonly variant?: SudokuVariant;
   readonly source: PuzzleSource;
   readonly entry: PackEntry;
   readonly puzzle: Uint8Array;
@@ -208,9 +208,31 @@ export interface DailyStats {
 export interface PlayerStats {
   readonly tiers: Record<DifficultyTier, TierStats>;
   readonly daily: DailyStats;
+  readonly diagonal?: Record<DiagonalTier, TierStats>;
 }
 
 export type PlayedIndexMap = Record<DifficultyTier, readonly number[]>;
+export type DiagonalPlayedMap = Record<DiagonalTier, readonly number[]>;
+
+export function resolveGameVariant(state: Pick<GameState, 'variant'>): SudokuVariant {
+  return state.variant === 'diagonal' ? 'diagonal' : 'classic';
+}
+
+export function createEmptyDiagonalStats(): Record<DiagonalTier, TierStats> {
+  return {
+    easy: createEmptyTierStats(),
+    medium: createEmptyTierStats(),
+    hard: createEmptyTierStats(),
+  };
+}
+
+export function createEmptyDiagonalPlayedMap(): DiagonalPlayedMap {
+  return {
+    easy: [],
+    medium: [],
+    hard: [],
+  };
+}
 
 export function createEmptyTierStats(): TierStats {
   return {
@@ -248,32 +270,39 @@ export function createEmptyPlayedMap(): PlayedIndexMap {
   };
 }
 
-export function computeLegalCandidates(grid: Uint8Array): Uint16Array {
-  const rowUsed = new Uint16Array(9);
-  const colUsed = new Uint16Array(9);
-  const boxUsed = new Uint16Array(9);
+export function computeLegalCandidates(
+  grid: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): Uint16Array {
+  const topo = getTopology(variant);
+  const unitUsed = new Uint16Array(topo.unitCount);
 
-  for (let i = 0; i < GRID_SIZE; i++) {
-    const v = grid[i]!;
-    if (v === 0) continue;
-    const bit = DIGIT_BIT[v]!;
-    rowUsed[ROW_OF[i]!]! |= bit;
-    colUsed[COL_OF[i]!]! |= bit;
-    boxUsed[BOX_OF[i]!]! |= bit;
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
+    let mask = 0;
+    for (let k = 0; k < 9; k++) {
+      const v = grid[cells[k]!]!;
+      if (v !== 0) mask |= DIGIT_BIT[v]!;
+    }
+    unitUsed[u] = mask;
   }
 
   const notes = new Uint16Array(GRID_SIZE);
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0) {
-      notes[i] =
-        ALL_CANDIDATES &
-        ~(rowUsed[ROW_OF[i]!]! | colUsed[COL_OF[i]!]! | boxUsed[BOX_OF[i]!]!);
+      let used = 0;
+      const cellUnits = topo.cellUnits[i]!;
+      for (let k = 0; k < cellUnits.length; k++) {
+        used |= unitUsed[cellUnits[k]!]!;
+      }
+      notes[i] = ALL_CANDIDATES & ~used;
     }
   }
   return notes;
 }
 
 export interface CreateGameOptions {
+  readonly variant?: SudokuVariant;
   readonly settings?: Partial<GameSettings>;
   readonly startedAt?: number;
 }
@@ -310,6 +339,7 @@ export function createGameStateWithSolution(
   }
 
   return {
+    variant: options.variant ?? 'classic',
     source,
     entry,
     puzzle,
@@ -366,39 +396,57 @@ function captureSnapshot(state: GameState): HistorySnapshot {
   };
 }
 
-function checkSolved(grid: Uint8Array, solution: Uint8Array): boolean {
+function checkSolved(
+  grid: Uint8Array,
+  solution: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): boolean {
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] !== solution[i]) {
-      return isValidSolution(grid);
+      return isValidSolution(grid, variant);
     }
   }
   return true;
 }
 
-export function isCandidateLegalAtCell(grid: Uint8Array, cell: number, digit: Digit): boolean {
+export function isCandidateLegalAtCell(
+  grid: Uint8Array,
+  cell: number,
+  digit: Digit,
+  variant: SudokuVariant = 'classic',
+): boolean {
   if (cell < 0 || cell >= GRID_SIZE || grid[cell] !== 0) return false;
-  const peers = PEERS[cell]!;
-  for (let k = 0; k < 20; k++) {
+  const peers = getTopology(variant).peers[cell]!;
+  for (let k = 0; k < peers.length; k++) {
     if (grid[peers[k]!] === digit) return false;
   }
   return true;
 }
 
-export function getCellVisibleNotes(grid: Uint8Array, notes: Uint16Array, cell: number): number {
+export function getCellVisibleNotes(
+  grid: Uint8Array,
+  notes: Uint16Array,
+  cell: number,
+  variant: SudokuVariant = 'classic',
+): number {
   if (cell < 0 || cell >= GRID_SIZE || grid[cell] !== 0) return 0;
   const raw = notes[cell]!;
   if (raw === 0) return 0;
   let used = 0;
-  const peers = PEERS[cell]!;
-  for (let k = 0; k < 20; k++) {
+  const peers = getTopology(variant).peers[cell]!;
+  for (let k = 0; k < peers.length; k++) {
     const v = grid[peers[k]!]!;
     if (v !== 0) used |= DIGIT_BIT[v]!;
   }
   return raw & ALL_CANDIDATES & ~used;
 }
 
-export function getVisibleNotes(grid: Uint8Array, notes: Uint16Array): Uint16Array {
-  const legal = computeLegalCandidates(grid);
+export function getVisibleNotes(
+  grid: Uint8Array,
+  notes: Uint16Array,
+  variant: SudokuVariant = 'classic',
+): Uint16Array {
+  const legal = computeLegalCandidates(grid, variant);
   const visible = new Uint16Array(GRID_SIZE);
   for (let i = 0; i < GRID_SIZE; i++) {
     visible[i] = notes[i]! & legal[i]!;
@@ -406,8 +454,12 @@ export function getVisibleNotes(grid: Uint8Array, notes: Uint16Array): Uint16Arr
   return visible;
 }
 
-export function hasAnyVisibleNotes(grid: Uint8Array, notes: Uint16Array): boolean {
-  const legal = computeLegalCandidates(grid);
+export function hasAnyVisibleNotes(
+  grid: Uint8Array,
+  notes: Uint16Array,
+  variant: SudokuVariant = 'classic',
+): boolean {
+  const legal = computeLegalCandidates(grid, variant);
   for (let i = 0; i < GRID_SIZE; i++) {
     if ((notes[i]! & legal[i]!) !== 0) return true;
   }
@@ -470,7 +522,7 @@ export function placeDigit(state: GameState, cell: number, digit: Digit): GameSt
   nextGrid[cell] = digit;
 
   const isWrong = digit !== state.solution[cell];
-  const won = checkSolved(nextGrid, state.solution);
+  const won = checkSolved(nextGrid, state.solution, resolveGameVariant(state));
 
   return {
     ...state,
@@ -493,7 +545,7 @@ export function eraseCell(state: GameState, cell: number): GameState {
   if (state.puzzle[cell] !== 0) return state;
 
   const hasDigit = state.grid[cell] !== 0;
-  if (!hasDigit && getCellVisibleNotes(state.grid, state.notes, cell) === 0) {
+  if (!hasDigit && getCellVisibleNotes(state.grid, state.notes, cell, resolveGameVariant(state)) === 0) {
     return state;
   }
 
@@ -526,7 +578,7 @@ export function toggleNote(state: GameState, cell: number, digit: Digit): GameSt
   if (cell < 0 || cell >= GRID_SIZE) return state;
   if (state.puzzle[cell] !== 0 || state.grid[cell] !== 0) return state;
   // Block toggling digits currently masked out by peer placements to avoid invisible bit flips.
-  if (!isCandidateLegalAtCell(state.grid, cell, digit)) return state;
+  if (!isCandidateLegalAtCell(state.grid, cell, digit, resolveGameVariant(state))) return state;
 
   const snapshot = captureSnapshot(state);
   const nextNotes = new Uint16Array(state.notes);
@@ -550,10 +602,11 @@ export function hasAnyNotes(notes: Uint16Array): boolean {
 
 export function fillLegalNotes(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
+  const variant = resolveGameVariant(state);
   // Seed raw notes from the fixed puzzle givens so erasing digits placed BEFORE
   // filling notes still reveals valid candidates on both the erased cell and its peers.
-  const puzzleLegal = computeLegalCandidates(state.puzzle);
-  if (!hasAnyVisibleNotes(state.grid, puzzleLegal)) return state;
+  const puzzleLegal = computeLegalCandidates(state.puzzle, variant);
+  if (!hasAnyVisibleNotes(state.grid, puzzleLegal, variant)) return state;
 
   let changed = false;
   for (let i = 0; i < GRID_SIZE; i++) {
@@ -587,7 +640,7 @@ export function clearAllNotes(state: GameState): GameState {
 }
 
 export function toggleAllNotes(state: GameState): GameState {
-  return hasAnyVisibleNotes(state.grid, state.notes)
+  return hasAnyVisibleNotes(state.grid, state.notes, resolveGameVariant(state))
     ? clearAllNotes(state)
     : fillLegalNotes(state);
 }
@@ -729,7 +782,7 @@ export function applyActiveHint(state: GameState): GameState {
     const nextGrid = new Uint8Array(state.grid);
     nextGrid[startCell] = provenDigit;
 
-    const won = checkSolved(nextGrid, state.solution);
+    const won = checkSolved(nextGrid, state.solution, resolveGameVariant(state));
     return {
       ...state,
       grid: nextGrid,
@@ -772,7 +825,7 @@ export function applyActiveHint(state: GameState): GameState {
       if (nextSelected === null) nextSelected = elim.cell;
     }
 
-    const won = checkSolved(nextGrid, state.solution);
+    const won = checkSolved(nextGrid, state.solution, resolveGameVariant(state));
     return {
       ...state,
       grid: nextGrid,
@@ -796,9 +849,10 @@ export function applyActiveHint(state: GameState): GameState {
   const nextGrid = new Uint8Array(state.grid);
   const nextNotes = new Uint16Array(state.notes);
 
+  const variant = resolveGameVariant(state);
   for (const elimStep of res.eliminationSteps) {
     for (const elim of elimStep.eliminations) {
-      if (getCellVisibleNotes(nextGrid, nextNotes, elim.cell) !== 0) {
+      if (getCellVisibleNotes(nextGrid, nextNotes, elim.cell, variant) !== 0) {
         let elimMask = 0;
         for (const d of elim.digits) elimMask |= DIGIT_BIT[d]!;
         nextNotes[elim.cell] = nextNotes[elim.cell]! & ~elimMask;
@@ -809,7 +863,7 @@ export function applyActiveHint(state: GameState): GameState {
   const { cell, digit } = res.placement;
   nextGrid[cell] = digit;
 
-  const won = checkSolved(nextGrid, state.solution);
+  const won = checkSolved(nextGrid, state.solution, variant);
   return {
     ...state,
     grid: nextGrid,
@@ -856,7 +910,7 @@ export function applySolutionFallbackHint(state: GameState): GameState {
 
   nextGrid[targetCell] = digit;
 
-  const won = checkSolved(nextGrid, state.solution);
+  const won = checkSolved(nextGrid, state.solution, resolveGameVariant(state));
   return {
     ...state,
     grid: nextGrid,
@@ -874,6 +928,7 @@ export function applySolutionFallbackHint(state: GameState): GameState {
 
 export function restartGame(state: GameState): GameState {
   const fresh = createGameStateWithSolution(state.entry, state.source, state.solution, {
+    variant: resolveGameVariant(state),
     settings: {
       inputMode: state.inputMode,
       errorMode: state.errorMode,
@@ -887,7 +942,7 @@ export function restartGame(state: GameState): GameState {
 
 export function getErrorCells(state: GameState): Set<number> {
   if (state.errorMode === 'conflict') {
-    return new Set(findBoardConflicts(state.grid));
+    return new Set(findBoardConflicts(state.grid, resolveGameVariant(state)));
   }
   const errors = new Set<number>();
   for (let i = 0; i < GRID_SIZE; i++) {
@@ -951,6 +1006,32 @@ export function recordGameWin(
   state: GameState,
   todayDateKey?: string,
 ): { readonly stats: PlayerStats; readonly isNewBest: boolean } {
+  if (resolveGameVariant(state) === 'diagonal') {
+    const rawTier = state.source.tier;
+    const tier: DiagonalTier =
+      rawTier === 'medium' || rawTier === 'hard' ? rawTier : 'easy';
+    const prevDiagonal = stats.diagonal ?? createEmptyDiagonalStats();
+    const prevTier = prevDiagonal[tier];
+    const isNewBest = prevTier.bestTimeSec === null || state.elapsedSec < prevTier.bestTimeSec;
+    const nextTier: TierStats = {
+      completedCount: prevTier.completedCount + 1,
+      bestTimeSec: isNewBest ? state.elapsedSec : prevTier.bestTimeSec,
+      totalTimeSec: prevTier.totalTimeSec + state.elapsedSec,
+      mistakeFreeCount: prevTier.mistakeFreeCount + (state.mistakes === 0 ? 1 : 0),
+      noHintCount: prevTier.noHintCount + (state.hintsUsed === 0 ? 1 : 0),
+    };
+    return {
+      stats: {
+        ...stats,
+        diagonal: {
+          ...prevDiagonal,
+          [tier]: nextTier,
+        },
+      },
+      isNewBest,
+    };
+  }
+
   if (
     state.source.kind === 'daily' &&
     stats.daily.completedDates.includes(state.source.dateKey)
@@ -990,6 +1071,7 @@ export function recordGameWin(
         [tier]: nextTier,
       },
       daily: nextDaily,
+      ...(stats.diagonal !== undefined ? { diagonal: stats.diagonal } : {}),
     },
     isNewBest,
   };
@@ -1033,6 +1115,26 @@ function toNonNegInt(value: unknown): number {
     : 0;
 }
 
+function normalizeTierStatsItem(item: unknown): TierStats | null {
+  if (!item || typeof item !== 'object') return null;
+  const obj = item as Partial<TierStats>;
+  const completedCount = toNonNegInt(obj.completedCount);
+  const bestTime =
+    completedCount > 0 &&
+    typeof obj.bestTimeSec === 'number' &&
+    Number.isFinite(obj.bestTimeSec) &&
+    obj.bestTimeSec >= 0
+      ? Math.floor(obj.bestTimeSec)
+      : null;
+  return {
+    completedCount,
+    bestTimeSec: bestTime,
+    totalTimeSec: completedCount === 0 ? 0 : toNonNegInt(obj.totalTimeSec),
+    mistakeFreeCount: Math.min(toNonNegInt(obj.mistakeFreeCount), completedCount),
+    noHintCount: Math.min(toNonNegInt(obj.noHintCount), completedCount),
+  };
+}
+
 export function normalizePlayerStats(
   raw: Partial<PlayerStats> | null,
   todayDateKey: string = getLocalDateKey(),
@@ -1042,25 +1144,18 @@ export function normalizePlayerStats(
   const tiers = { ...base.tiers };
   if (raw.tiers && typeof raw.tiers === 'object') {
     for (const t of DIFFICULTY_TIERS) {
-      const item = raw.tiers[t];
-      if (item && typeof item === 'object') {
-        const completedCount = toNonNegInt(item.completedCount);
-        const bestTime =
-          completedCount > 0 &&
-          typeof item.bestTimeSec === 'number' &&
-          Number.isFinite(item.bestTimeSec) &&
-          item.bestTimeSec >= 0
-            ? Math.floor(item.bestTimeSec)
-            : null;
-        tiers[t] = {
-          completedCount,
-          bestTimeSec: bestTime,
-          totalTimeSec: completedCount === 0 ? 0 : toNonNegInt(item.totalTimeSec),
-          mistakeFreeCount: Math.min(toNonNegInt(item.mistakeFreeCount), completedCount),
-          noHintCount: Math.min(toNonNegInt(item.noHintCount), completedCount),
-        };
-      }
+      const normalized = normalizeTierStatsItem(raw.tiers[t]);
+      if (normalized) tiers[t] = normalized;
     }
+  }
+  let diagonal: Record<DiagonalTier, TierStats> | undefined;
+  if (raw.diagonal && typeof raw.diagonal === 'object') {
+    const diagObj = createEmptyDiagonalStats();
+    for (const t of DIAGONAL_TIERS) {
+      const normalized = normalizeTierStatsItem(raw.diagonal[t]);
+      if (normalized) diagObj[t] = normalized;
+    }
+    diagonal = diagObj;
   }
   const completedDates = Array.isArray(raw.daily?.completedDates)
     ? Array.from(new Set(raw.daily.completedDates.filter(isValidDateKey))).sort()
@@ -1075,6 +1170,7 @@ export function normalizePlayerStats(
       bestStreak: Math.max(toNonNegInt(raw.daily?.bestStreak), streaks.bestStreak),
       totalCompleted: completedDates.length,
     },
+    ...(diagonal !== undefined ? { diagonal } : {}),
   };
 }
 
@@ -1082,6 +1178,16 @@ function mergeBestTime(a: number | null, b: number | null): number | null {
   if (a === null) return b;
   if (b === null) return a;
   return Math.min(a, b);
+}
+
+function mergeTierStatsPair(a: TierStats, b: TierStats): TierStats {
+  return {
+    completedCount: Math.max(a.completedCount, b.completedCount),
+    bestTimeSec: mergeBestTime(a.bestTimeSec, b.bestTimeSec),
+    totalTimeSec: Math.max(a.totalTimeSec, b.totalTimeSec),
+    mistakeFreeCount: Math.max(a.mistakeFreeCount, b.mistakeFreeCount),
+    noHintCount: Math.max(a.noHintCount, b.noHintCount),
+  };
 }
 
 export function mergePlayerStats(
@@ -1093,15 +1199,17 @@ export function mergePlayerStats(
   const tiers = { ...base.tiers };
 
   for (const tier of DIFFICULTY_TIERS) {
-    const a: TierStats = current.tiers[tier];
-    const b: TierStats = incoming.tiers[tier];
-    tiers[tier] = {
-      completedCount: Math.max(a.completedCount, b.completedCount),
-      bestTimeSec: mergeBestTime(a.bestTimeSec, b.bestTimeSec),
-      totalTimeSec: Math.max(a.totalTimeSec, b.totalTimeSec),
-      mistakeFreeCount: Math.max(a.mistakeFreeCount, b.mistakeFreeCount),
-      noHintCount: Math.max(a.noHintCount, b.noHintCount),
-    };
+    tiers[tier] = mergeTierStatsPair(current.tiers[tier], incoming.tiers[tier]);
+  }
+
+  let diagonal: Record<DiagonalTier, TierStats> | undefined;
+  if (current.diagonal !== undefined || incoming.diagonal !== undefined) {
+    const da = current.diagonal ?? createEmptyDiagonalStats();
+    const db = incoming.diagonal ?? createEmptyDiagonalStats();
+    diagonal = createEmptyDiagonalStats();
+    for (const tier of DIAGONAL_TIERS) {
+      diagonal[tier] = mergeTierStatsPair(da[tier], db[tier]);
+    }
   }
 
   const completedDates = Array.from(
@@ -1117,23 +1225,35 @@ export function mergePlayerStats(
         bestStreak: Math.max(current.daily.bestStreak, incoming.daily.bestStreak),
         totalCompleted: completedDates.length,
       },
+      ...(diagonal !== undefined ? { diagonal } : {}),
     },
     todayDateKey,
   );
 }
 
+function areTierStatsEqual(a: TierStats, b: TierStats): boolean {
+  return (
+    a.completedCount === b.completedCount &&
+    a.bestTimeSec === b.bestTimeSec &&
+    a.totalTimeSec === b.totalTimeSec &&
+    a.mistakeFreeCount === b.mistakeFreeCount &&
+    a.noHintCount === b.noHintCount
+  );
+}
+
 export function arePlayerStatsEqual(a: PlayerStats, b: PlayerStats): boolean {
   for (const tier of DIFFICULTY_TIERS) {
-    const ta = a.tiers[tier];
-    const tb = b.tiers[tier];
-    if (
-      ta.completedCount !== tb.completedCount ||
-      ta.bestTimeSec !== tb.bestTimeSec ||
-      ta.totalTimeSec !== tb.totalTimeSec ||
-      ta.mistakeFreeCount !== tb.mistakeFreeCount ||
-      ta.noHintCount !== tb.noHintCount
-    ) {
+    if (!areTierStatsEqual(a.tiers[tier], b.tiers[tier])) {
       return false;
+    }
+  }
+  if (a.diagonal !== undefined || b.diagonal !== undefined) {
+    const da = a.diagonal ?? createEmptyDiagonalStats();
+    const db = b.diagonal ?? createEmptyDiagonalStats();
+    for (const tier of DIAGONAL_TIERS) {
+      if (!areTierStatsEqual(da[tier], db[tier])) {
+        return false;
+      }
     }
   }
   if (

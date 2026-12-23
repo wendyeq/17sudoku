@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "format": "pack-a-v1",
+  "variant": "diagonal",
+  "generatedAt": "2026-12-23T01:13:44.273Z",
+  "seed": 20261223,
+  "totalPuzzles": 900,
+  "tiers": {
+    "easy": {
+      "tier": "easy",
+      "file": "diagonal-easy.txt",
+      "count": 300,
+      "bytes": 27899,
+      "sha256": "8eb85cf7fedc4535ffe08400f2eae2617112e41adb19bae74aeb2324d1771b05",
+      "clueRange": [
+        26,
+        29
+      ],
+      "levelRange": [
+        1,
+        2
+      ],
+      "logicalCount": 300,
+      "guessCount": 0,
+      "minScore": 52,
+      "maxScore": 90
+    },
+    "medium": {
+      "tier": "medium",
+      "file": "diagonal-medium.txt",
+      "count": 300,
+      "bytes": 27947,
+      "sha256": "05859a8215964ec9fbdb9f8511f52dc1416c60beb2239dcd7c2c6049c2ad210f",
+      "clueRange": [
+        20,
+        29
+      ],
+      "levelRange": [
+        3,
+        5
+      ],
+      "logicalCount": 300,
+      "guessCount": 0,
+      "minScore": 72,
+      "maxScore": 247
+    },
+    "hard": {
+      "tier": "hard",
+      "file": "diagonal-hard.txt",
+      "count": 300,
+      "bytes": 27526,
+      "sha256": "87791736786b6d62a6d3fc8ee1ca30e086aaf9a508228c41433abfdecf36937e",
+      "clueRange": [
+        16,
+        21
+      ],
+      "levelRange": [
+        6,
+        10
+      ],
+      "logicalCount": 300,
+      "guessCount": 0,
+      "minScore": 97,
+      "maxScore": 614
+    }
+  }
+}

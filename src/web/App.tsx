@@ -1,12 +1,26 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COL_OF, ROW_OF } from '../core/constants.ts';
-import type { DifficultyTier, Digit, DrillLevel, PackManifest } from '../core/types.ts';
+import type {
+  DiagonalManifest,
+  DiagonalTier,
+  DifficultyTier,
+  Digit,
+  DrillLevel,
+  PackManifest,
+  SudokuVariant,
+} from '../core/types.ts';
 import {
   buildDailyEntry,
   getLocalDateKey,
   selectDailyChallenge,
 } from './packs/daily.ts';
-import { clearPackCache, loadManifest, loadTierPack } from './packs/loader.ts';
+import {
+  clearPackCache,
+  loadDiagonalManifest,
+  loadDiagonalTierPack,
+  loadManifest,
+  loadTierPack,
+} from './packs/loader.ts';
 import { STARTER_EASY_PUZZLE } from './packs/starter-puzzle.ts';
 import {
   DEFAULT_SETTINGS,
@@ -14,10 +28,12 @@ import {
   applySolutionFallbackHint,
   arePlayerStatsEqual,
   areSettingsEqual,
+  createCompletedGameState,
+  createEmptyDiagonalPlayedMap,
   createEmptyPlayerStats,
+  createEmptyTierStats,
   createGameStateWithSolution,
   dismissHint,
-  createCompletedGameState,
   eraseCell,
   mergePlayerStats,
   normalizePlayerStats,
@@ -26,6 +42,7 @@ import {
   pressDigit,
   recordGameWin,
   redo,
+  resolveGameVariant,
   resolveHapticsEnabled,
   resolveHighlightBivalue,
   resolveHintStyle,
@@ -44,6 +61,7 @@ import {
   toggleNotesMode,
   undo,
   type ActiveHint,
+  type DiagonalPlayedMap,
   type ErrorCheckMode,
   type GameSettings,
   type GameState,
@@ -65,7 +83,9 @@ import {
   KEY_SOLVED_V1,
   KEY_STATS,
   clearDailyGameState,
+  loadActiveVariant,
   loadDailyGameState,
+  loadDiagonalPlayedMap,
   loadDrillStats,
   loadGameState,
   loadPlayedProgress,
@@ -73,7 +93,9 @@ import {
   loadSolvedProgress,
   loadStats,
   resetSolvedProgress,
+  saveActiveVariant,
   saveDailyGameState,
+  saveDiagonalPlayedMap,
   saveDrillStats,
   saveGameState,
   saveMergedStats,
@@ -308,20 +330,29 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const todayDateKey = getLocalDateKey();
 
   const [manifest, setManifest] = useState<PackManifest | null>(null);
+  const [diagonalManifest, setDiagonalManifest] = useState<DiagonalManifest | null>(null);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
   const [stats, setStats] = useState<PlayerStats>(createEmptyPlayerStats);
   const [playedProgress, setPlayedProgress] = useState<PlayedProgress>(createEmptyPlayedProgress);
+  const [diagonalPlayed, setDiagonalPlayed] = useState<DiagonalPlayedMap>(
+    createEmptyDiagonalPlayedMap,
+  );
   const [solvedProgress, setSolvedProgress] = useState<SolvedProgress>(createEmptySolvedProgress);
   const [game, setGame] = useState<GameState | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('game');
+  const [activeVariant, setActiveVariant] = useState<SudokuVariant>('classic');
+  const [activeDiagonalTier, setActiveDiagonalTier] = useState<DiagonalTier>('easy');
   const [drillLevel, setDrillLevel] = useState<DrillLevel>('short');
   const [drill, setDrill] = useState<DrillState | null>(null);
   const [drillStats, setDrillStats] = useState<DrillStats>(() =>
     createEmptyDrillStats(todayDateKey),
   );
   const [loading, setLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{
+    message: string;
+    retry: () => void;
+  } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const [winContext, setWinContext] = useState<WinContext>(EMPTY_WIN_CONTEXT);
@@ -361,6 +392,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   gameRef.current = game;
   const viewModeRef = useRef<ViewMode>(viewMode);
   viewModeRef.current = viewMode;
+  const activeVariantRef = useRef<SudokuVariant>(activeVariant);
+  activeVariantRef.current = activeVariant;
+  const activeDiagonalTierRef = useRef<DiagonalTier>(activeDiagonalTier);
+  activeDiagonalTierRef.current = activeDiagonalTier;
+  const diagonalManifestRef = useRef<DiagonalManifest | null>(diagonalManifest);
+  diagonalManifestRef.current = diagonalManifest;
+  const diagonalPlayedRef = useRef<DiagonalPlayedMap>(diagonalPlayed);
+  diagonalPlayedRef.current = diagonalPlayed;
   const drillRef = useRef<DrillState | null>(drill);
   drillRef.current = drill;
   const drillLevelRef = useRef<DrillLevel>(drillLevel);
@@ -650,6 +689,80 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     }
   }, [toastMsg, supportsPopover]);
 
+  const startDiagonalGame = useCallback(
+    async (
+      tier: DiagonalTier,
+      overrideManifest?: DiagonalManifest | null,
+      overrideSettings?: GameSettings,
+      overridePlayed?: DiagonalPlayedMap,
+      excludeIndex?: number,
+    ) => {
+      const currentBeforeSwitch = gameRef.current;
+      if (currentBeforeSwitch && resolveGameVariant(currentBeforeSwitch) === 'classic') {
+        void saveGameState(storage, currentBeforeSwitch);
+      }
+
+      const seq = ++loadSeqRef.current;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const mf = overrideManifest ?? diagonalManifestRef.current ?? (await loadDiagonalManifest());
+        if (seq !== loadSeqRef.current) return;
+        if (mf !== diagonalManifestRef.current) {
+          diagonalManifestRef.current = mf;
+          setDiagonalManifest(mf);
+        }
+
+        const [pack, { createGameState }] = await Promise.all([
+          loadDiagonalTierPack(tier, mf),
+          loadGameSolver(),
+        ]);
+        if (seq !== loadSeqRef.current) return;
+
+        const curPlayed = overridePlayed ?? diagonalPlayedRef.current;
+        const { index, nextPlayed } = pickNextUnplayedIndex(
+          pack.entries.length,
+          curPlayed[tier],
+          excludeIndex,
+        );
+        const nextPlayedMap: DiagonalPlayedMap = {
+          ...curPlayed,
+          [tier]: nextPlayed,
+        };
+        diagonalPlayedRef.current = nextPlayedMap;
+        setDiagonalPlayed(nextPlayedMap);
+        void saveDiagonalPlayedMap(storage, nextPlayedMap);
+
+        const entry = pack.entries[index]!;
+        const activeSettings = overrideSettings ?? settingsRef.current;
+        const nextGame = createGameState(
+          entry,
+          { kind: 'pack', tier, puzzleIndex: index },
+          { variant: 'diagonal', settings: activeSettings },
+        );
+        prevGameStatusRef.current = nextGame.status;
+        setActiveVariant('diagonal');
+        setActiveDiagonalTier(tier);
+        void saveActiveVariant(storage, 'diagonal');
+        resetWinCeremony();
+        setGame(nextGame);
+      } catch (err) {
+        if (seq === loadSeqRef.current) {
+          setLoadError({
+            message: (err as Error).message || '对角线题库加载失败',
+            retry: () =>
+              startDiagonalGame(tier, overrideManifest, overrideSettings, overridePlayed, excludeIndex),
+          });
+        }
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [storage, resetWinCeremony],
+  );
+
   const startTierGame = useCallback(
     async (
       tier: DifficultyTier,
@@ -659,13 +772,17 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       excludeIndex?: number,
     ) => {
       const currentBeforeSwitch = gameRef.current;
-      if (currentBeforeSwitch && currentBeforeSwitch.source.kind === 'daily') {
-        void saveDailyGameState(storage, currentBeforeSwitch);
+      if (currentBeforeSwitch) {
+        if (resolveGameVariant(currentBeforeSwitch) === 'diagonal') {
+          void saveGameState(storage, currentBeforeSwitch);
+        } else if (currentBeforeSwitch.source.kind === 'daily') {
+          void saveDailyGameState(storage, currentBeforeSwitch);
+        }
       }
 
       const seq = ++loadSeqRef.current;
       setLoading(true);
-      setErrorMsg(null);
+      setLoadError(null);
       try {
         const mf = overrideManifest ?? (await loadManifest());
         if (seq !== loadSeqRef.current) return;
@@ -710,13 +827,19 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         const nextGame = createGameState(
           entry,
           { kind: 'pack', tier, puzzleIndex: index },
-          { settings: activeSettings },
+          { variant: 'classic', settings: activeSettings },
         );
+        setActiveVariant('classic');
+        void saveActiveVariant(storage, 'classic');
         resetWinCeremony();
         setGame(nextGame);
       } catch (err) {
         if (seq === loadSeqRef.current) {
-          setErrorMsg((err as Error).message || '题库加载失败');
+          setLoadError({
+            message: (err as Error).message || '题库加载失败',
+            retry: () =>
+              startTierGame(tier, overrideManifest, overrideSettings, overridePlayed, excludeIndex),
+          });
         }
       } finally {
         if (seq === loadSeqRef.current) {
@@ -732,15 +855,19 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     const current = gameRef.current;
     if (
       current &&
+      resolveGameVariant(current) === 'classic' &&
       current.source.kind === 'daily' &&
       current.source.dateKey === dateKey
     ) {
       return;
     }
+    if (current && resolveGameVariant(current) === 'diagonal') {
+      void saveGameState(storage, current);
+    }
 
     const seq = ++loadSeqRef.current;
     setLoading(true);
-    setErrorMsg(null);
+    setLoadError(null);
     try {
       const savedDaily = await loadDailyGameState(storage, dateKey);
       if (seq !== loadSeqRef.current) return;
@@ -758,6 +885,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           synced = { ...synced, selectedCell: null, activeDigit: null };
         }
         prevGameStatusRef.current = synced.status;
+        setActiveVariant('classic');
+        void saveActiveVariant(storage, 'classic');
         resetWinCeremony();
         setGame(synced);
         if (synced.status === 'won') {
@@ -801,6 +930,8 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       const alreadyCompletedToday = statsRef.current.daily.completedDates.includes(dateKey);
       const nextGame = alreadyCompletedToday ? createCompletedGameState(freshDaily) : freshDaily;
       prevGameStatusRef.current = nextGame.status;
+      setActiveVariant('classic');
+      void saveActiveVariant(storage, 'classic');
       resetWinCeremony();
       setGame(nextGame);
       if (nextGame.status === 'won') {
@@ -813,7 +944,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       }
     } catch (err) {
       if (seq === loadSeqRef.current) {
-        setErrorMsg((err as Error).message || '每日挑战加载失败');
+        setLoadError({
+          message: (err as Error).message || '每日挑战加载失败',
+          retry: startDailyGame,
+        });
       }
     } finally {
       if (seq === loadSeqRef.current) {
@@ -826,7 +960,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     async (level: DrillLevel, advanceCursor = false) => {
       const seq = ++drillLoadSeqRef.current;
       setLoading(true);
-      setErrorMsg(null);
+      setLoadError(null);
       try {
         const mf = manifestRef.current ?? (await loadManifest());
         if (seq !== drillLoadSeqRef.current) return;
@@ -849,8 +983,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           : storedCursor;
         const picked = drillMod.pickNextDrillEndgame(pack.entries, level, startCursor);
         if (!picked) {
-          setErrorMsg('未能从当前题库抽取符合条件的双值格残局');
-          return;
+          throw new Error('未能从当前题库抽取符合条件的双值格残局');
         }
 
         drillNextCursorRef.current = picked.nextCursor;
@@ -866,7 +999,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         setViewMode('drill');
       } catch (err) {
         if (seq === drillLoadSeqRef.current) {
-          setErrorMsg((err as Error).message || '残局加载失败');
+          setLoadError({
+            message: (err as Error).message || '残局加载失败',
+            retry: () => loadDrillEndgame(level, advanceCursor),
+          });
         }
       } finally {
         if (seq === drillLoadSeqRef.current) {
@@ -899,25 +1035,45 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   // Initial hydration on mount: render savedGame or embedded starter puzzle with 0ms network wait
   useEffect(() => {
     let cancelled = false;
-    hydratedRef.current = false;
     async function init() {
+      hydratedRef.current = false;
+      setLoading(true);
+      setLoadError(null);
       try {
         const [
           loadedSettings,
           loadedStats,
           loadedPlayed,
+          loadedDiagonalPlayed,
           loadedSolved,
-          savedGame,
+          loadedActiveVariant,
+          savedClassicGame,
+          savedDiagonalGame,
           loadedDrillStats,
         ] = await Promise.all([
           loadSettings(storage),
           loadStats(storage, getLocalDateKey()),
           loadPlayedProgress(storage),
+          loadDiagonalPlayedMap(storage),
           loadSolvedProgress(storage),
-          loadGameState(storage),
+          loadActiveVariant(storage),
+          loadGameState(storage, 'classic'),
+          loadGameState(storage, 'diagonal'),
           loadDrillStats(storage, getLocalDateKey()),
         ]);
         if (cancelled) return;
+
+        const savedGame =
+          loadedActiveVariant === 'diagonal' && savedDiagonalGame
+            ? savedDiagonalGame
+            : savedClassicGame;
+        const resolvedInitialVariant: SudokuVariant =
+          savedGame && resolveGameVariant(savedGame) === 'diagonal' ? 'diagonal' : 'classic';
+        if (resolvedInitialVariant === 'diagonal' && savedGame) {
+          const t = savedGame.source.tier;
+          setActiveVariant('diagonal');
+          setActiveDiagonalTier(t === 'medium' || t === 'hard' ? t : 'easy');
+        }
 
         const mergedPlayed = mergePlayedProgress(playedProgressRef.current, loadedPlayed);
         const mergedSolved = mergeSolvedProgress(solvedProgressRef.current, loadedSolved);
@@ -927,11 +1083,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         applyThemeToDocument(loadedSettings.theme);
         setStats(mergedStats);
         setPlayedProgress(mergedPlayed);
+        setDiagonalPlayed(loadedDiagonalPlayed);
         setSolvedProgress(mergedSolved);
         setDrillStats(loadedDrillStats);
         settingsRef.current = loadedSettings;
         statsRef.current = mergedStats;
         playedProgressRef.current = mergedPlayed;
+        diagonalPlayedRef.current = loadedDiagonalPlayed;
         solvedProgressRef.current = mergedSolved;
         drillStatsRef.current = loadedDrillStats;
 
@@ -997,7 +1155,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           });
       } catch (err) {
         if (!cancelled) {
-          setErrorMsg((err as Error).message || '初始化失败');
+          setLoadError({
+            message: (err as Error).message || '初始化失败',
+            retry: init,
+          });
           setLoading(false);
           hydratedRef.current = true;
         }
@@ -1094,7 +1255,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     if (game.status === 'won' && !game.statsRecorded) {
       const todayKey = getLocalDateKey();
       const prevStats = statsRef.current;
-      const prevTierStats = prevStats.tiers[game.source.tier];
+      const isDiagonalWin = resolveGameVariant(game) === 'diagonal';
+      const diagTier: DiagonalTier =
+        game.source.tier === 'medium' || game.source.tier === 'hard'
+          ? game.source.tier
+          : 'easy';
+      const prevTierStats = isDiagonalWin
+        ? (prevStats.diagonal?.[diagTier] ?? createEmptyTierStats())
+        : prevStats.tiers[game.source.tier];
       const previousBestSec = prevTierStats.bestTimeSec;
       const previousAvgSec =
         prevTierStats.completedCount > 0
@@ -1103,11 +1271,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       const previousStreak = prevStats.daily.currentStreak;
       const previousTotalWins = sumTotalWins(prevStats);
       const isFirstDailyWinToday =
+        !isDiagonalWin &&
         game.source.kind === 'daily' &&
         !prevStats.daily.completedDates.includes(game.source.dateKey);
 
       const { stats: nextStats, isNewBest } = recordGameWin(prevStats, game, todayKey);
       const isFirstClue17Win =
+        !isDiagonalWin &&
         game.source.tier === 'clue17' &&
         prevStats.tiers.clue17.completedCount === 0 &&
         nextStats.tiers.clue17.completedCount > 0;
@@ -1125,7 +1295,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       let isNewlySolvedClue17 = false;
       let solvedClue17Count = solvedProgressRef.current.clue17.length;
       const totalClue17Count = manifestRef.current?.tiers.clue17.count ?? 1000;
-      if (game.source.tier === 'clue17') {
+      if (!isDiagonalWin && game.source.tier === 'clue17') {
         const prevSolved = solvedProgressRef.current;
         const nextSolved = addSolvedClue17Index(prevSolved, game.source.puzzleIndex);
         isNewlySolvedClue17 = nextSolved !== prevSolved;
@@ -1170,7 +1340,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
 
     if (game.status === 'won' && prevStatus === 'playing') {
       const curStats = statsRef.current;
-      const prevTierStats = curStats.tiers[game.source.tier];
+      const isDiagonalReplay = resolveGameVariant(game) === 'diagonal';
+      const replayDiagTier: DiagonalTier =
+        game.source.tier === 'medium' || game.source.tier === 'hard'
+          ? game.source.tier
+          : 'easy';
+      const prevTierStats = isDiagonalReplay
+        ? (curStats.diagonal?.[replayDiagTier] ?? createEmptyTierStats())
+        : curStats.tiers[game.source.tier];
       const previousAvgSec =
         prevTierStats.completedCount > 0
           ? Math.round(prevTierStats.totalTimeSec / prevTierStats.completedCount)
@@ -1583,6 +1760,81 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     }));
   }, []);
 
+  const handleSelectVariant = useCallback(
+    (variant: SudokuVariant) => {
+      if (viewModeRef.current === 'game' && activeVariantRef.current === variant) {
+        return;
+      }
+      const current = gameRef.current;
+      if (current && viewModeRef.current === 'game') {
+        lastSavedGameRef.current = current;
+        void saveGameState(storage, current);
+      }
+
+      setViewMode('game');
+      if (current && resolveGameVariant(current) === variant) {
+        setActiveVariant(variant);
+        return;
+      }
+
+      const seq = ++loadSeqRef.current;
+      setLoading(true);
+      setLoadError(null);
+      void loadGameState(storage, variant)
+        .then((saved) => {
+          if (seq !== loadSeqRef.current) return;
+          if (saved) {
+            const activeSettings = settingsRef.current;
+            let synced = setErrorMode(
+              setInputMode(saved, activeSettings.inputMode),
+              activeSettings.errorMode,
+            );
+            if (
+              synced.status === 'won' &&
+              (synced.selectedCell !== null || synced.activeDigit !== null)
+            ) {
+              synced = { ...synced, selectedCell: null, activeDigit: null };
+            }
+            prevGameStatusRef.current = synced.status;
+            lastSavedGameRef.current = synced;
+            setActiveVariant(variant);
+            void saveActiveVariant(storage, variant);
+            if (variant === 'diagonal') {
+              const t = synced.source.tier;
+              setActiveDiagonalTier(t === 'medium' || t === 'hard' ? t : 'easy');
+            }
+            resetWinCeremony();
+            setGame(synced);
+            setLoading(false);
+            if (synced.status === 'won') {
+              const curStats = statsRef.current;
+              void loadWinSummaryModule().then(({ buildWinSummary }) => {
+                if (seq === loadSeqRef.current) {
+                  setWinTier(buildWinSummary(synced, curStats, EMPTY_WIN_CONTEXT).tier);
+                }
+              });
+            }
+            return;
+          }
+          if (variant === 'diagonal') {
+            void startDiagonalGame(activeDiagonalTierRef.current);
+          } else {
+            void startTierGame('easy');
+          }
+        })
+        .catch((err) => {
+          if (seq === loadSeqRef.current) {
+            setLoadError({
+              message: (err as Error).message || '加载存档失败',
+              retry: () => handleSelectVariant(variant),
+            });
+            setLoading(false);
+          }
+        });
+    },
+    [storage, resetWinCeremony, startDiagonalGame, startTierGame],
+  );
+
   const handleSelectViewMode = useCallback(
     (mode: ViewMode) => {
       if (mode === 'game') {
@@ -1594,8 +1846,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       if (viewModeRef.current === 'drill') {
         return;
       }
-      if (gameRef.current && gameRef.current.source.kind === 'daily') {
-        void saveDailyGameState(storage, gameRef.current);
+      if (gameRef.current) {
+        lastSavedGameRef.current = gameRef.current;
+        void saveGameState(storage, gameRef.current);
       }
       if (drillRef.current) {
         setViewMode('drill');
@@ -1627,12 +1880,30 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     void loadDrillEndgame(drillLevelRef.current, true);
   }, [loadDrillEndgame, playStartCue]);
 
+  const handleSelectDiagonalTier = useCallback(
+    (tier: DiagonalTier) => {
+      playStartCue();
+      setViewMode('game');
+      setActiveVariant('diagonal');
+      const excludeIdx =
+        game && resolveGameVariant(game) === 'diagonal' && game.source.tier === tier
+          ? game.source.puzzleIndex
+          : undefined;
+      void startDiagonalGame(tier, undefined, undefined, undefined, excludeIdx);
+    },
+    [game, startDiagonalGame, playStartCue],
+  );
+
   const handleSelectTier = useCallback(
     (tier: DifficultyTier) => {
       playStartCue();
       setViewMode('game');
+      setActiveVariant('classic');
       const excludeIdx =
-        game && game.source.kind === 'pack' && game.source.tier === tier
+        game &&
+        resolveGameVariant(game) === 'classic' &&
+        game.source.kind === 'pack' &&
+        game.source.tier === tier
           ? game.source.puzzleIndex
           : undefined;
       void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
@@ -1643,13 +1914,23 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
   const handleNewGame = useCallback(() => {
     playStartCue();
     if (!game) {
-      void startTierGame('easy');
+      if (activeVariantRef.current === 'diagonal') {
+        void startDiagonalGame(activeDiagonalTierRef.current);
+      } else {
+        void startTierGame('easy');
+      }
+      return;
+    }
+    if (resolveGameVariant(game) === 'diagonal') {
+      const t = game.source.tier;
+      const diagTier: DiagonalTier = t === 'medium' || t === 'hard' ? t : 'easy';
+      void startDiagonalGame(diagTier, undefined, undefined, undefined, game.source.puzzleIndex);
       return;
     }
     const tier = game.source.tier;
     const excludeIdx = game.source.kind === 'pack' ? game.source.puzzleIndex : undefined;
     void startTierGame(tier, undefined, undefined, undefined, excludeIdx);
-  }, [game, startTierGame, playStartCue]);
+  }, [game, startDiagonalGame, startTierGame, playStartCue]);
 
   const handleRestartGame = useCallback(() => {
     playStartCue();
@@ -1682,6 +1963,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       stats: statsRef.current,
       played: playedProgressRef.current,
       solved: solvedProgressRef.current,
+      diagonalPlayed: diagonalPlayedRef.current,
     });
   }, []);
 
@@ -1717,6 +1999,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           stats: statsRef.current,
           played: playedProgressRef.current,
           solved: solvedProgressRef.current,
+          diagonalPlayed: diagonalPlayedRef.current,
         },
         parsed.backup,
         todayKey,
@@ -1727,12 +2010,14 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
       statsRef.current = applied.stats;
       playedProgressRef.current = applied.played;
       solvedProgressRef.current = applied.solved;
+      diagonalPlayedRef.current = applied.diagonalPlayed;
 
       applyThemeToDocument(applied.settings.theme);
       setSettings(applied.settings);
       setStats(applied.stats);
       setPlayedProgress(applied.played);
       setSolvedProgress(applied.solved);
+      setDiagonalPlayed(applied.diagonalPlayed);
       setGame((prev) =>
         prev
           ? setErrorMode(
@@ -1765,8 +2050,10 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
     [handleImportProgressText],
   );
 
-  const activeTier: DifficultyTier = game?.source.tier ?? 'easy';
-  const isDaily = game?.source.kind === 'daily';
+  const activeTier: DifficultyTier =
+    game && resolveGameVariant(game) === 'classic' ? game.source.tier : 'easy';
+  const isDaily =
+    activeVariant === 'classic' && game?.source.kind === 'daily';
   const isDrill = viewMode === 'drill';
   const dailyCompleted = stats.daily.completedDates.includes(todayDateKey);
   const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
@@ -1794,7 +2081,9 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
         ) : null}
         <Header
           game={game}
+          activeVariant={activeVariant}
           activeTier={activeTier}
+          activeDiagonalTier={activeDiagonalTier}
           isDaily={isDaily}
           isDrill={isDrill}
           drillLevel={drillLevel}
@@ -1805,6 +2094,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           loading={loading}
           compactHeader={compactHeader}
           onSelectTier={handleSelectTier}
+          onSelectDiagonalTier={handleSelectDiagonalTier}
           onStartDaily={() => {
             if (dailyCompleted) {
               const soundEnabled = resolveSoundEnabled(settingsRef.current);
@@ -1815,9 +2105,11 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               playStartCue();
             }
             setViewMode('game');
+            setActiveVariant('classic');
             void startDailyGame();
           }}
           onSelectViewMode={handleSelectViewMode}
+          onSelectVariant={handleSelectVariant}
           onSelectDrillLevel={handleSelectDrillLevel}
           onNextDrill={handleNextDrill}
           onPause={() => setGame((prev) => (prev ? setPaused(prev, true) : prev))}
@@ -1825,17 +2117,13 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
           onOpenSettings={() => setOpenDialog('settings')}
         />
 
-        {errorMsg ? (
+        {loadError ? (
           <div className={styles.errorCard} role="alert">
-            <p>{errorMsg}</p>
+            <p>{loadError.message}</p>
             <button
               type="button"
               className={styles.retryBtn}
-              onClick={() =>
-                isDrill
-                  ? void loadDrillEndgame(drillLevel, false)
-                  : void startTierGame(activeTier)
-              }
+              onClick={loadError.retry}
             >
               重试加载
             </button>
@@ -1952,6 +2240,7 @@ export function App({ compactHeader = false, appVersion = DEFAULT_APP_VERSION }:
               <Suspense fallback={null}>
                 <LazyHintBanner
                   activeHint={game.activeHint}
+                  isDiagonal={resolveGameVariant(game) === 'diagonal'}
                   onApply={() => updateGameWithFeedback((prev) => applyActiveHint(prev))}
                   onJumpToPlacement={handleRequestPlacementHint}
                   onRevealFallback={() =>

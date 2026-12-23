@@ -1,5 +1,11 @@
 import { DIFFICULTY_TIERS, TECHNIQUE_INFO } from '../../core/constants.ts';
-import type { DifficultyTier, DrillLevel } from '../../core/types.ts';
+import type {
+  DiagonalTier,
+  DifficultyTier,
+  DrillLevel,
+  SudokuVariant,
+} from '../../core/types.ts';
+import { DIAGONAL_TIERS } from '../../core/variants.ts';
 import { formatDailyIssueTag } from '../packs/daily.ts';
 import {
   DRILL_LEVELS,
@@ -15,7 +21,9 @@ import { BrandLogoIcon, CheckIcon, PauseIcon, SettingsIcon, StatsIcon } from './
 
 export interface HeaderProps {
   readonly game: GameState | null;
+  readonly activeVariant: SudokuVariant;
   readonly activeTier: DifficultyTier;
+  readonly activeDiagonalTier: DiagonalTier;
   readonly isDaily: boolean;
   readonly isDrill: boolean;
   readonly drillLevel: DrillLevel;
@@ -26,8 +34,10 @@ export interface HeaderProps {
   readonly loading: boolean;
   readonly compactHeader?: boolean;
   readonly onSelectTier: (tier: DifficultyTier) => void;
+  readonly onSelectDiagonalTier: (tier: DiagonalTier) => void;
   readonly onStartDaily: () => void;
   readonly onSelectViewMode: (mode: 'game' | 'drill') => void;
+  readonly onSelectVariant: (variant: SudokuVariant) => void;
   readonly onSelectDrillLevel: (level: DrillLevel) => void;
   readonly onNextDrill: () => void;
   readonly onPause: () => void;
@@ -37,7 +47,9 @@ export interface HeaderProps {
 
 export function Header({
   game,
+  activeVariant,
   activeTier,
+  activeDiagonalTier,
   isDaily,
   isDrill,
   drillLevel,
@@ -48,23 +60,28 @@ export function Header({
   loading,
   compactHeader = false,
   onSelectTier,
+  onSelectDiagonalTier,
   onStartDaily,
   onSelectViewMode,
+  onSelectVariant,
   onSelectDrillLevel,
   onNextDrill,
   onPause,
   onOpenStats,
   onOpenSettings,
 }: HeaderProps) {
+  const isDiagonal = !isDrill && activeVariant === 'diagonal';
   const maxLevel = game ? TECHNIQUE_INFO[game.entry.maxTech].level : null;
   const puzzleTag = isDrill
     ? drill
       ? `道场 #${drill.puzzleIndex + 1} · ${drill.endgame.chain.depth}步链`
       : '生成残局中…'
     : game
-      ? game.source.kind === 'daily'
-        ? `${formatDailyIssueTag(game.source.dateKey)} · ${TIER_LABELS[game.source.tier].shortZh}`
-        : `#${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
+      ? isDiagonal
+        ? `X #${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
+        : game.source.kind === 'daily'
+          ? `${formatDailyIssueTag(game.source.dateKey)} · ${TIER_LABELS[game.source.tier].shortZh}`
+          : `#${game.source.puzzleIndex + 1} · ${maxLevel === 99 ? 'G' : `L${maxLevel}`}`
       : '加载中…';
 
   return (
@@ -86,14 +103,25 @@ export function Header({
           >
             <button
               type="button"
-              className={`${styles.modeSwitchBtn} ${!isDrill ? styles.modeSwitchBtnActive : ''}`}
-              onClick={() => onSelectViewMode('game')}
+              className={`${styles.modeSwitchBtn} ${!isDrill && activeVariant === 'classic' ? styles.modeSwitchBtnActive : ''}`}
+              onClick={() => onSelectVariant('classic')}
               disabled={loading}
-              aria-pressed={!isDrill}
-              aria-label="普通对局"
-              title="普通对局（保留当前盘面进度）"
+              aria-pressed={!isDrill && activeVariant === 'classic'}
+              aria-label="标准数独"
+              title="标准数独（保留当前盘面进度）"
             >
-              对局
+              标准
+            </button>
+            <button
+              type="button"
+              className={`${styles.modeSwitchBtn} ${!isDrill && activeVariant === 'diagonal' ? styles.modeSwitchBtnActive : ''}`}
+              onClick={() => onSelectVariant('diagonal')}
+              disabled={loading}
+              aria-pressed={!isDrill && activeVariant === 'diagonal'}
+              aria-label="对角线数独"
+              title="对角线数独 Sudoku X（两条主对角线各含 1–9）"
+            >
+              对角线
             </button>
             <button
               type="button"
@@ -159,6 +187,26 @@ export function Header({
           >
             换一题
           </button>
+        </div>
+      ) : isDiagonal ? (
+        <div className={styles.tierRow}>
+          <div className={`${styles.tierTabs} ${styles.tierTabs3}`} role="group" aria-label="对角线难度选择">
+            {DIAGONAL_TIERS.map((tier) => {
+              const active = activeDiagonalTier === tier;
+              return (
+                <button
+                  key={tier}
+                  type="button"
+                  aria-pressed={active}
+                  className={`${styles.tierTab} ${active ? styles.tierTabActive : ''}`}
+                  onClick={() => onSelectDiagonalTier(tier)}
+                  disabled={loading}
+                >
+                  {TIER_LABELS[tier].zh}
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div className={styles.tierRow}>

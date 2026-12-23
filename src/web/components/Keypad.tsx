@@ -4,6 +4,7 @@ import type { Digit } from '../../core/types.ts';
 import {
   getErrorCells,
   hasAnyVisibleNotes,
+  resolveGameVariant,
   type GameState,
   type InputMode,
 } from '../state/board-state.ts';
@@ -94,7 +95,7 @@ export function Keypad({
     flashPressed(`digit:${digit}`);
     onPressDigit(digit);
   };
-  const hasNotes = hasAnyVisibleNotes(game.grid, game.notes);
+  const hasNotes = hasAnyVisibleNotes(game.grid, game.notes, resolveGameVariant(game));
   const placed = new Uint8Array(10);
   for (let i = 0; i < game.grid.length; i++) {
     const v = game.grid[i]!;

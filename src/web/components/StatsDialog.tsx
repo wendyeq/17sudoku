@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DIFFICULTY_TIERS } from '../../core/constants.ts';
-import type { PlayerStats } from '../state/game-store.ts';
+import { DIAGONAL_TIERS } from '../../core/variants.ts';
+import { createEmptyTierStats, type PlayerStats } from '../state/game-store.ts';
 import { TIER_LABELS } from '../state/tier-labels.ts';
 import { formatDuration } from '../utils/format.ts';
 import { DailyCalendar } from './DailyCalendar.tsx';
@@ -171,6 +172,39 @@ export function StatsDialog({
                     </div>
                   </div>
                 ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={styles.tierSection} aria-label="对角线数独统计" style={{ marginTop: 14 }}>
+        <div className={styles.sectionTitle}>对角线通关成绩</div>
+        <div className={styles.tierList}>
+          {DIAGONAL_TIERS.map((tier) => {
+            const t = stats.diagonal?.[tier] ?? createEmptyTierStats();
+            const avgSec =
+              t.completedCount > 0 ? Math.round(t.totalTimeSec / t.completedCount) : null;
+            return (
+              <div key={tier} className={styles.tierCard}>
+                <div className={styles.tierHead}>
+                  <span className={styles.tierName}>{TIER_LABELS[tier].zh}</span>
+                  <span className={styles.tierCount}>通关 {t.completedCount} 局</span>
+                </div>
+                <div className={styles.tierMetrics}>
+                  <div>
+                    <span className={styles.k}>最快</span>
+                    <span className={styles.v}>
+                      {t.bestTimeSec !== null ? formatDuration(t.bestTimeSec) : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className={styles.k}>平均</span>
+                    <span className={styles.v}>
+                      {avgSec !== null ? formatDuration(avgSec) : '—'}
+                    </span>
+                  </div>
+                </div>
               </div>
             );
           })}

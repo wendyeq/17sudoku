@@ -6,15 +6,11 @@ import {
   COL_OF,
   DIGIT_BIT,
   GRID_SIZE,
-  IS_PEER,
   LOWEST_DIGIT_512,
-  PEERS,
   POPCOUNT_512,
   ROW_CELLS,
   ROW_OF,
   TECHNIQUE_INFO,
-  UNITS,
-  UNIT_META,
   cellLabel,
   createEmptyTechCounts,
   maskToDigits,
@@ -28,9 +24,18 @@ import type {
   HumanSolveResult,
   PlacementChainResult,
   SolveStep,
+  SudokuVariant,
   TechniqueCode,
   UnitType,
 } from './types.ts';
+import { getTopology, type VariantTopology } from './variants.ts';
+
+const CLASSIC_LINE_UNITS: readonly number[] = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+];
+const DIAGONAL_LINE_UNITS: readonly number[] = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 27, 28,
+];
 
 function parseInputGrid(input: string | Uint8Array): Uint8Array {
   if (typeof input === 'string') {
@@ -53,12 +58,16 @@ function parseInputGrid(input: string | Uint8Array): Uint8Array {
 }
 
 /**
- * Finds all cell indices participating in a row/col/box duplicate-digit conflict.
+ * Finds all cell indices participating in a row/col/box(/diagonal) duplicate-digit conflict.
  */
-export function findBoardConflicts(grid: Uint8Array): number[] {
+export function findBoardConflicts(
+  grid: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): number[] {
+  const { units } = getTopology(variant);
   const conflicts = new Set<number>();
-  for (let u = 0; u < UNITS.length; u++) {
-    const cells = UNITS[u]!;
+  for (let u = 0; u < units.length; u++) {
+    const cells = units[u]!;
     const firstSeen = new Int8Array(10).fill(-1);
     for (let k = 0; k < 9; k++) {
       const cell = cells[k]!;
@@ -76,7 +85,11 @@ export function findBoardConflicts(grid: Uint8Array): number[] {
   return Array.from(conflicts).sort((a, b) => a - b);
 }
 
-function collectContradictionCells(grid: Uint8Array, cand: Uint16Array): number[] {
+function collectContradictionCells(
+  grid: Uint8Array,
+  cand: Uint16Array,
+  topo: VariantTopology,
+): number[] {
   let out: Set<number> | null = null;
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0 && cand[i] === 0) {
@@ -84,9 +97,9 @@ function collectContradictionCells(grid: Uint8Array, cand: Uint16Array): number[
       out.add(i);
     }
   }
-  // Also detect unit-level contradictions: an unplaced digit has no legal cell left in a row/col/box
-  for (let u = 0; u < UNITS.length; u++) {
-    const cells = UNITS[u]!;
+  // Also detect unit-level contradictions: an unplaced digit has no legal cell left in any unit
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
     let placedMask = 0;
     let candMask = 0;
     for (let k = 0; k < 9; k++) {
@@ -110,6 +123,7 @@ function collectContradictionCells(grid: Uint8Array, cand: Uint16Array): number[
 }
 
 function formatUnit(type: UnitType, index: number): string {
+  if (type === 'diag') return index === 0 ? 'Main Diagonal' : 'Anti-Diagonal';
   const label = type === 'row' ? 'Row' : type === 'col' ? 'Col' : 'Box';
   return `${label} ${index + 1}`;
 }
@@ -142,6 +156,8 @@ export function humanSolve(
   input: string | Uint8Array,
   options: HumanSolveOptions = {},
 ): HumanSolveResult {
+  const variant = options.variant ?? 'classic';
+  const topo = getTopology(variant);
   const recordSteps = options.recordSteps ?? true;
   const maxSteps = options.maxSteps ?? 1000;
   const stopOnFirstStep = options.stopOnFirstStep ?? false;
@@ -159,10 +175,8 @@ export function humanSolve(
   const cand = new Uint16Array(GRID_SIZE);
   cand.fill(ALL_CANDIDATES);
 
-  // Validate initial board & populate candidates
-  const rowUsed = new Uint16Array(9);
-  const colUsed = new Uint16Array(9);
-  const boxUsed = new Uint16Array(9);
+  // Validate initial board & populate candidates across all variant units
+  const unitUsed = new Uint16Array(topo.unitCount);
   let emptyCount = 0;
 
   for (let i = 0; i < GRID_SIZE; i++) {
@@ -171,24 +185,26 @@ export function humanSolve(
       emptyCount++;
       continue;
     }
-    const r = ROW_OF[i]!;
-    const c = COL_OF[i]!;
-    const b = BOX_OF[i]!;
     const bit = DIGIT_BIT[v]!;
-    if (((rowUsed[r]! | colUsed[c]! | boxUsed[b]!) & bit) !== 0) {
-      throw new Error(`Initial conflict for digit ${v} at ${cellLabel(i)}`);
+    const cellUnits = topo.cellUnits[i]!;
+    for (let k = 0; k < cellUnits.length; k++) {
+      const u = cellUnits[k]!;
+      if ((unitUsed[u]! & bit) !== 0) {
+        throw new Error(`Initial conflict for digit ${v} at ${cellLabel(i)}`);
+      }
+      unitUsed[u]! |= bit;
     }
-    rowUsed[r]! |= bit;
-    colUsed[c]! |= bit;
-    boxUsed[b]! |= bit;
     cand[i] = 0;
   }
 
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0) {
-      const legalMask =
-        ALL_CANDIDATES &
-        ~(rowUsed[ROW_OF[i]!]! | colUsed[COL_OF[i]!]! | boxUsed[BOX_OF[i]!]!);
+      let used = 0;
+      const cellUnits = topo.cellUnits[i]!;
+      for (let k = 0; k < cellUnits.length; k++) {
+        used |= unitUsed[cellUnits[k]!]!;
+      }
+      const legalMask = ALL_CANDIDATES & ~used;
       cand[i] =
         initialCandidates !== undefined
           ? legalMask & (initialCandidates[i]! & ALL_CANDIDATES)
@@ -214,8 +230,8 @@ export function humanSolve(
     cand[cell] = 0;
     emptyCount--;
     const clearBit = ~DIGIT_BIT[digit]!;
-    const peers = PEERS[cell]!;
-    for (let k = 0; k < 20; k++) {
+    const peers = topo.peers[cell]!;
+    for (let k = 0; k < peers.length; k++) {
       cand[peers[k]!]! &= clearBit;
     }
   }
@@ -304,11 +320,12 @@ export function humanSolve(
     return false;
   }
 
-  // L2b: Hidden Single in Row or Col
+  // L2b: Hidden Single in Row, Col, or Diagonal
   function tryHiddenSingleLine(): boolean {
-    // Rows first, then Columns
-    for (let u = 0; u < 18; u++) {
-      const cells = UNITS[u]!;
+    const unitIndices = variant === 'diagonal' ? DIAGONAL_LINE_UNITS : CLASSIC_LINE_UNITS;
+    for (let idx = 0; idx < unitIndices.length; idx++) {
+      const u = unitIndices[idx]!;
+      const cells = topo.units[u]!;
       let once = 0;
       let more = 0;
       for (let k = 0; k < 9; k++) {
@@ -320,7 +337,7 @@ export function humanSolve(
       if (singles !== 0) {
         const bit = singles & -singles;
         const digit = LOWEST_DIGIT_512[bit] as Digit;
-        const meta = UNIT_META[u]!;
+        const meta = topo.unitMeta[u]!;
         for (let k = 0; k < 9; k++) {
           const cell = cells[k]!;
           if ((cand[cell]! & bit) !== 0) {
@@ -598,8 +615,8 @@ export function humanSolve(
 
   // L4: Naked Pair
   function tryNakedPair(): boolean {
-    for (let u = 0; u < 27; u++) {
-      const cells = UNITS[u]!;
+    for (let u = 0; u < topo.unitCount; u++) {
+      const cells = topo.units[u]!;
       let pairCount = 0;
       for (let k = 0; k < 9; k++) {
         const cell = cells[k]!;
@@ -632,7 +649,7 @@ export function humanSolve(
           }
 
           if (changed) {
-            const meta = UNIT_META[u]!;
+            const meta = topo.unitMeta[u]!;
             const digits = recordSteps ? maskToDigits(mask) : [];
             recordUsage(
               'NP',
@@ -661,8 +678,8 @@ export function humanSolve(
 
   // L5: Hidden Pair
   function tryHiddenPair(): boolean {
-    for (let u = 0; u < 27; u++) {
-      const cells = UNITS[u]!;
+    for (let u = 0; u < topo.unitCount; u++) {
+      const cells = topo.units[u]!;
       posMask.fill(0);
       for (let k = 0; k < 9; k++) {
         let m = cand[cells[k]!]!;
@@ -713,7 +730,7 @@ export function humanSolve(
             if (recordSteps) elims.push({ cell: c2, digits: maskToDigits(rem2) });
           }
 
-          const meta = UNIT_META[u]!;
+          const meta = topo.unitMeta[u]!;
           recordUsage(
             'HP',
             recordSteps
@@ -740,8 +757,8 @@ export function humanSolve(
 
   // L6: Naked Triple
   function tryNakedTriple(): boolean {
-    for (let u = 0; u < 27; u++) {
-      const cells = UNITS[u]!;
+    for (let u = 0; u < topo.unitCount; u++) {
+      const cells = topo.units[u]!;
       let cnt = 0;
       for (let k = 0; k < 9; k++) {
         const cell = cells[k]!;
@@ -780,7 +797,7 @@ export function humanSolve(
             }
 
             if (changed) {
-              const meta = UNIT_META[u]!;
+              const meta = topo.unitMeta[u]!;
               const digits = recordSteps ? maskToDigits(union) : [];
               recordUsage(
                 'NT',
@@ -810,8 +827,8 @@ export function humanSolve(
 
   // L7: Hidden Triple
   function tryHiddenTriple(): boolean {
-    for (let u = 0; u < 27; u++) {
-      const cells = UNITS[u]!;
+    for (let u = 0; u < topo.unitCount; u++) {
+      const cells = topo.units[u]!;
       posMask.fill(0);
       for (let k = 0; k < 9; k++) {
         let m = cand[cells[k]!]!;
@@ -868,7 +885,7 @@ export function humanSolve(
             }
 
             if (changed) {
-              const meta = UNIT_META[u]!;
+              const meta = topo.unitMeta[u]!;
               recordUsage(
                 'HT',
                 recordSteps
@@ -1056,7 +1073,7 @@ export function humanSolve(
       for (let i = 0; i < bvCount; i++) {
         if (i === pi) continue;
         const w1 = bivalues[i]!;
-        if (IS_PEER[pivotRow + w1] === 0) continue;
+        if (topo.isPeer[pivotRow + w1] === 0) continue;
         const m1 = cand[w1]!;
         if ((m1 & xBit) === 0 || (m1 & yBit) !== 0) continue;
         const zBit = m1 ^ xBit; // must be single bit since popcount(m1) === 2
@@ -1068,16 +1085,16 @@ export function humanSolve(
           if (j === pi || j === i) continue;
           const w2 = bivalues[j]!;
           if (cand[w2] !== neededM2) continue;
-          if (IS_PEER[pivotRow + w2] === 0) continue;
+          if (topo.isPeer[pivotRow + w2] === 0) continue;
 
           // Eliminate zBit from all cells seeing both w1 and w2
           let changed = false;
           const elims: EliminationAction[] = [];
-          const w2Peers = PEERS[w2]!;
-          for (let k = 0; k < 20; k++) {
+          const w2Peers = topo.peers[w2]!;
+          for (let k = 0; k < w2Peers.length; k++) {
             const target = w2Peers[k]!;
             if (target === pivot || target === w1) continue;
-            if (IS_PEER[w1Row + target] === 0) continue;
+            if (topo.isPeer[w1Row + target] === 0) continue;
             if ((cand[target]! & zBit) !== 0) {
               cand[target]! ^= zBit;
               changed = true;
@@ -1293,7 +1310,7 @@ export function humanSolve(
 
   while (emptyCount > 0 && iterations < maxSteps) {
     // Check for empty-candidate contradiction before applying any step
-    contradictionCells = collectContradictionCells(grid, cand);
+    contradictionCells = collectContradictionCells(grid, cand, topo);
     if (contradictionCells.length > 0) {
       break;
     }
@@ -1321,7 +1338,7 @@ export function humanSolve(
     const placedInStep = emptyCount < prevEmptyCount;
 
     if (stopOnFirstStep || (stopOnFirstPlacement && placedInStep)) {
-      contradictionCells = collectContradictionCells(grid, cand);
+      contradictionCells = collectContradictionCells(grid, cand, topo);
       break;
     }
   }
@@ -1404,9 +1421,10 @@ export function humanSolve(
 export function getNextHumanHint(
   input: string | Uint8Array,
   initialCandidates?: Uint16Array,
+  variant: SudokuVariant = 'classic',
 ): HumanHintResult {
   const grid = parseInputGrid(input);
-  const conflictCells = findBoardConflicts(grid);
+  const conflictCells = findBoardConflicts(grid, variant);
   if (conflictCells.length > 0) {
     return {
       status: 'conflict',
@@ -1427,6 +1445,7 @@ export function getNextHumanHint(
   }
 
   const res = humanSolve(grid, {
+    variant,
     recordSteps: true,
     stopOnFirstStep: true,
     initialCandidates,
@@ -1463,9 +1482,10 @@ export function getNextHumanHint(
 export function getNextPlacementChain(
   input: string | Uint8Array,
   initialCandidates?: Uint16Array,
+  variant: SudokuVariant = 'classic',
 ): PlacementChainResult {
   const grid = parseInputGrid(input);
-  const conflictCells = findBoardConflicts(grid);
+  const conflictCells = findBoardConflicts(grid, variant);
   if (conflictCells.length > 0) {
     return {
       status: 'conflict',
@@ -1487,6 +1507,7 @@ export function getNextPlacementChain(
   }
 
   const res = humanSolve(grid, {
+    variant,
     recordSteps: true,
     stopOnFirstPlacement: true,
     initialCandidates,

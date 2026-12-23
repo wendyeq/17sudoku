@@ -1,13 +1,23 @@
 import { DIFFICULTY_TIERS, GRID_SIZE } from '../../core/constants.ts';
 import { isTechniqueCode } from '../../core/pack-codec.ts';
-import type { DifficultyTier, Digit, PackEntry } from '../../core/types.ts';
+import type {
+  DiagonalTier,
+  DifficultyTier,
+  Digit,
+  PackEntry,
+  SudokuVariant,
+} from '../../core/types.ts';
+import { DIAGONAL_TIERS } from '../../core/variants.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
   DEFAULT_SETTINGS,
+  createEmptyDiagonalPlayedMap,
   mergePlayerStats,
   normalizePlayerStats,
   parseGameSettings,
+  resolveGameVariant,
+  type DiagonalPlayedMap,
   type ErrorCheckMode,
   type GameSettings,
   type GameState,
@@ -40,6 +50,9 @@ import {
 
 export const KEY_GAME = 'game:v1';
 export const KEY_DAILY_GAME = 'daily-game:v1';
+export const KEY_DIAGONAL_GAME = 'diagonal-game:v1';
+export const KEY_DIAGONAL_PLAYED = 'diagonal-played:v1';
+export const KEY_ACTIVE_VARIANT = 'active-variant:v1';
 export const KEY_SETTINGS = 'settings:v1';
 export const KEY_STATS = 'stats:v1';
 export const KEY_PLAYED = 'played:v1';
@@ -56,6 +69,7 @@ interface SerializedSnapshot {
 
 interface SerializedGameState {
   readonly version: 1;
+  readonly variant?: SudokuVariant;
   readonly source: PuzzleSource;
   readonly entry: PackEntry;
   readonly puzzle: string;
@@ -162,6 +176,7 @@ export function serializeGameState(state: GameState): SerializedGameState {
   const maxStack = 200;
   return {
     version: 1,
+    variant: resolveGameVariant(state),
     source: state.source,
     entry: state.entry,
     puzzle: gridToString(state.puzzle),
@@ -225,6 +240,7 @@ export function deserializeGameState(raw: unknown): GameState | null {
   }
 
   return {
+    variant: data.variant === 'diagonal' ? 'diagonal' : 'classic',
     source,
     entry,
     puzzle,
@@ -264,6 +280,10 @@ export function deserializeGameState(raw: unknown): GameState | null {
 
 export async function saveGameState(storage: StorageAdapter, state: GameState): Promise<void> {
   const serialized = serializeGameState(state);
+  if (resolveGameVariant(state) === 'diagonal') {
+    await storage.set(KEY_DIAGONAL_GAME, serialized);
+    return;
+  }
   if (state.source.kind === 'daily') {
     await Promise.all([
       storage.set(KEY_GAME, serialized),
@@ -274,9 +294,62 @@ export async function saveGameState(storage: StorageAdapter, state: GameState): 
   await storage.set(KEY_GAME, serialized);
 }
 
-export async function loadGameState(storage: StorageAdapter): Promise<GameState | null> {
-  const raw = await storage.get<unknown>(KEY_GAME);
-  return deserializeGameState(raw);
+export async function loadGameState(
+  storage: StorageAdapter,
+  variant: SudokuVariant = 'classic',
+): Promise<GameState | null> {
+  const key = variant === 'diagonal' ? KEY_DIAGONAL_GAME : KEY_GAME;
+  const raw = await storage.get<unknown>(key);
+  const state = deserializeGameState(raw);
+  if (!state) return null;
+  if (variant === 'diagonal' && resolveGameVariant(state) !== 'diagonal') return null;
+  return state;
+}
+
+export async function loadActiveVariant(storage: StorageAdapter): Promise<SudokuVariant> {
+  const raw = await storage.get<unknown>(KEY_ACTIVE_VARIANT);
+  return raw === 'diagonal' ? 'diagonal' : 'classic';
+}
+
+export async function saveActiveVariant(
+  storage: StorageAdapter,
+  variant: SudokuVariant,
+): Promise<void> {
+  await storage.set(KEY_ACTIVE_VARIANT, variant);
+}
+
+export async function loadDiagonalPlayedMap(
+  storage: StorageAdapter,
+): Promise<DiagonalPlayedMap> {
+  const raw = await storage.get<Partial<Record<DiagonalTier, unknown>>>(KEY_DIAGONAL_PLAYED);
+  const out: Record<DiagonalTier, number[]> = { easy: [], medium: [], hard: [] };
+  if (raw && typeof raw === 'object') {
+    for (const tier of DIAGONAL_TIERS) {
+      if (Array.isArray(raw[tier])) {
+        out[tier] = Array.from(
+          new Set(
+            (raw[tier] as unknown[]).filter(
+              (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0,
+            ),
+          ),
+        );
+      }
+    }
+  }
+  return out;
+}
+
+export async function saveDiagonalPlayedMap(
+  storage: StorageAdapter,
+  map: DiagonalPlayedMap,
+): Promise<void> {
+  const clean = createEmptyDiagonalPlayedMap();
+  const payload: Record<DiagonalTier, number[]> = {
+    easy: [...(map.easy ?? clean.easy)],
+    medium: [...(map.medium ?? clean.medium)],
+    hard: [...(map.hard ?? clean.hard)],
+  };
+  await storage.set(KEY_DIAGONAL_PLAYED, payload);
 }
 
 export async function saveDailyGameState(storage: StorageAdapter, state: GameState): Promise<void> {

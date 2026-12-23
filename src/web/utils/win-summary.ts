@@ -1,6 +1,12 @@
 import { TECHNIQUE_INFO } from '../../core/constants.ts';
+import type { DiagonalTier } from '../../core/types.ts';
 import { formatDailyIssueTag } from '../packs/daily.ts';
-import type { GameState, PlayerStats } from '../state/board-state.ts';
+import {
+  createEmptyTierStats,
+  resolveGameVariant,
+  type GameState,
+  type PlayerStats,
+} from '../state/board-state.ts';
 import { TECHNIQUE_LABELS, TIER_LABELS } from '../state/techniques.ts';
 import { formatDuration } from './format.ts';
 import { getTotalWins, isStreakMilestone, isTotalWinMilestone } from './milestones.ts';
@@ -71,10 +77,17 @@ export function buildWinSummary(
     | 'totalClue17Count'
   >,
 ): WinSummary {
-  const isDaily = game.source.kind === 'daily';
-  const isClue17 = game.source.tier === 'clue17';
+  const isDiagonal = resolveGameVariant(game) === 'diagonal';
+  const isDaily = !isDiagonal && game.source.kind === 'daily';
+  const isClue17 = !isDiagonal && game.source.tier === 'clue17';
   const tierLabel = TIER_LABELS[game.source.tier].zh;
-  const tierStats = stats.tiers[game.source.tier];
+  const diagTier: DiagonalTier =
+    game.source.tier === 'medium' || game.source.tier === 'hard'
+      ? game.source.tier
+      : 'easy';
+  const tierStats = isDiagonal
+    ? (stats.diagonal?.[diagTier] ?? createEmptyTierStats())
+    : stats.tiers[game.source.tier];
   const isCleanSolve = game.mistakes === 0 && game.hintsUsed === 0;
   const totalWins = getTotalWins(stats);
 
@@ -91,8 +104,9 @@ export function buildWinSummary(
       : null;
 
   const hitStreakMilestone = streakFlip !== null && isStreakMilestone(streakFlip.to);
-  const totalWinsIncreased =
-    ctx.previousTotalWins !== undefined
+  const totalWinsIncreased = isDiagonal
+    ? false
+    : ctx.previousTotalWins !== undefined
       ? totalWins > ctx.previousTotalWins
       : isDaily
         ? ctx.isFirstDailyWinToday
@@ -132,12 +146,13 @@ export function buildWinSummary(
   } else if (isCleanSolve) {
     headline = '完美手推！';
   } else {
-    headline = `${tierLabel}通关！`;
+    headline = isDiagonal ? `对角线${tierLabel}通关！` : `${tierLabel}通关！`;
   }
 
   // 3. Subtitle with daily issue number
-  const subtitle =
-    game.source.kind === 'daily'
+  const subtitle = isDiagonal
+    ? `对角线 · ${tierLabel} #${game.source.puzzleIndex + 1} · 最高逻辑 ${techTag}`
+    : game.source.kind === 'daily'
       ? `${formatDailyIssueTag(game.source.dateKey)} · ${tierLabel} · 最高逻辑 ${techTag}`
       : `${tierLabel} #${game.source.puzzleIndex + 1} · 最高逻辑 ${techTag}`;
 
@@ -210,7 +225,9 @@ export function buildWinSummary(
   if (chips.length === 0 && tierStats.completedCount > 0) {
     chips.push({
       tone: 'green',
-      text: `${tierLabel}第 ${tierStats.completedCount} 胜`,
+      text: isDiagonal
+        ? `对角线${tierLabel}第 ${tierStats.completedCount} 胜`
+        : `${tierLabel}第 ${tierStats.completedCount} 胜`,
     });
   }
 

@@ -1,12 +1,10 @@
 import {
   ALL_CANDIDATES,
-  BOX_OF,
-  COL_OF,
   DIGIT_BIT,
   GRID_SIZE,
-  ROW_OF,
-  UNITS,
 } from '../../core/constants.ts';
+import type { SudokuVariant } from '../../core/types.ts';
+import { getTopology } from '../../core/variants.ts';
 
 export function isValidPuzzleString(input: string): boolean {
   if (input.length !== GRID_SIZE) return false;
@@ -34,15 +32,19 @@ export function gridToString(grid: Uint8Array): string {
   return out;
 }
 
-export function isValidSolution(input: string | Uint8Array): boolean {
+export function isValidSolution(
+  input: string | Uint8Array,
+  variant: SudokuVariant = 'classic',
+): boolean {
   const grid = typeof input === 'string' ? parsePuzzle(input) : input;
   if (!grid || grid.length !== GRID_SIZE) return false;
   for (let i = 0; i < GRID_SIZE; i++) {
     const v = grid[i]!;
     if (v < 1 || v > 9) return false;
   }
-  for (let u = 0; u < UNITS.length; u++) {
-    const cells = UNITS[u]!;
+  const { units } = getTopology(variant);
+  for (let u = 0; u < units.length; u++) {
+    const cells = units[u]!;
     let mask = 0;
     for (let k = 0; k < 9; k++) {
       mask |= DIGIT_BIT[grid[cells[k]!]!]!;
@@ -52,10 +54,14 @@ export function isValidSolution(input: string | Uint8Array): boolean {
   return true;
 }
 
-export function findBoardConflicts(grid: Uint8Array): number[] {
+export function findBoardConflicts(
+  grid: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): number[] {
+  const { units } = getTopology(variant);
   const conflicts = new Set<number>();
-  for (let u = 0; u < UNITS.length; u++) {
-    const cells = UNITS[u]!;
+  for (let u = 0; u < units.length; u++) {
+    const cells = units[u]!;
     const firstSeen = new Int8Array(10).fill(-1);
     for (let k = 0; k < 9; k++) {
       const cell = cells[k]!;
@@ -73,26 +79,32 @@ export function findBoardConflicts(grid: Uint8Array): number[] {
   return Array.from(conflicts).sort((a, b) => a - b);
 }
 
-export function computePureLegalCandidates(grid: Uint8Array): Uint16Array {
-  const rowUsed = new Uint16Array(9);
-  const colUsed = new Uint16Array(9);
-  const boxUsed = new Uint16Array(9);
+export function computePureLegalCandidates(
+  grid: Uint8Array,
+  variant: SudokuVariant = 'classic',
+): Uint16Array {
+  const topo = getTopology(variant);
+  const unitUsed = new Uint16Array(topo.unitCount);
 
-  for (let i = 0; i < GRID_SIZE; i++) {
-    const v = grid[i]!;
-    if (v === 0) continue;
-    const bit = DIGIT_BIT[v]!;
-    rowUsed[ROW_OF[i]!]! |= bit;
-    colUsed[COL_OF[i]!]! |= bit;
-    boxUsed[BOX_OF[i]!]! |= bit;
+  for (let u = 0; u < topo.unitCount; u++) {
+    const cells = topo.units[u]!;
+    let mask = 0;
+    for (let k = 0; k < 9; k++) {
+      const v = grid[cells[k]!]!;
+      if (v !== 0) mask |= DIGIT_BIT[v]!;
+    }
+    unitUsed[u] = mask;
   }
 
   const cand = new Uint16Array(GRID_SIZE);
   for (let i = 0; i < GRID_SIZE; i++) {
     if (grid[i] === 0) {
-      cand[i] =
-        ALL_CANDIDATES &
-        ~(rowUsed[ROW_OF[i]!]! | colUsed[COL_OF[i]!]! | boxUsed[BOX_OF[i]!]!);
+      let used = 0;
+      const cellUnits = topo.cellUnits[i]!;
+      for (let k = 0; k < cellUnits.length; k++) {
+        used |= unitUsed[cellUnits[k]!]!;
+      }
+      cand[i] = ALL_CANDIDATES & ~used;
     }
   }
   return cand;

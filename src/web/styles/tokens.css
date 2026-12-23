@@ -52,6 +52,8 @@
   --cell-note-active-bg: #f3cf86;
 
   --cell-peer-bg: #f1ecdf;
+  --cell-diag-bg: #f2ead4;
+  --cell-diag-peer-bg: #e3e8d8;
   --cell-same-bg: #f3cf86;
   --cell-same-ring: rgba(173, 102, 12, 0.48);
   --cell-same-given-text: #3f2203;
@@ -161,6 +163,8 @@
     --cell-note-active-bg: #735116;
 
     --cell-peer-bg: #212c40;
+    --cell-diag-bg: #1c273b;
+    --cell-diag-peer-bg: #25344d;
     --cell-same-bg: #664815;
     --cell-same-ring: rgba(245, 190, 74, 0.72);
     --cell-same-given-text: #fef3c7;
@@ -267,6 +271,8 @@
   --cell-note-active-bg: #735116;
 
   --cell-peer-bg: #212c40;
+  --cell-diag-bg: #1c273b;
+  --cell-diag-peer-bg: #25344d;
   --cell-same-bg: #664815;
   --cell-same-ring: rgba(245, 190, 74, 0.72);
   --cell-same-given-text: #fef3c7;
@@ -368,6 +374,8 @@
   --cell-note-active-bg: #fde08d;
 
   --cell-peer-bg: #f3f6fb;
+  --cell-diag-bg: #eef2f8;
+  --cell-diag-peer-bg: #e0eaf8;
   --cell-same-bg: #fde08d;
   --cell-same-ring: rgba(180, 108, 10, 0.44);
   --cell-same-given-text: #422400;

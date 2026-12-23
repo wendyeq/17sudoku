@@ -1,16 +1,20 @@
 import { DIFFICULTY_TIERS } from '../../core/constants.ts';
-import type { DifficultyTier } from '../../core/types.ts';
+import type { DiagonalTier, DifficultyTier } from '../../core/types.ts';
+import { DIAGONAL_TIERS } from '../../core/variants.ts';
 import { getLocalDateKey, isValidDateKey } from '../packs/daily.ts';
 import type { StorageAdapter } from '../storage/adapter.ts';
 import {
+  createEmptyDiagonalPlayedMap,
   mergePlayerStats,
   normalizePlayerStats,
   parseGameSettings,
+  type DiagonalPlayedMap,
   type GameSettings,
   type PlayedIndexMap,
   type PlayerStats,
 } from './board-state.ts';
 import {
+  saveDiagonalPlayedMap,
   saveMergedStats,
   savePlayedProgress,
   saveSettings,
@@ -46,6 +50,7 @@ export interface ProgressBackupV1 {
   readonly stats: PlayerStats;
   readonly played: SerializedPlayedV2;
   readonly solved?: SerializedSolvedV1;
+  readonly diagonalPlayed?: DiagonalPlayedMap;
 }
 
 export interface ParsedProgressBackup {
@@ -54,6 +59,7 @@ export interface ParsedProgressBackup {
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
   readonly solved: SolvedProgress;
+  readonly diagonalPlayed: DiagonalPlayedMap;
 }
 
 export type ParseBackupResult =
@@ -65,6 +71,7 @@ export interface ApplyBackupResult {
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
   readonly solved: SolvedProgress;
+  readonly diagonalPlayed: DiagonalPlayedMap;
   readonly totalPlayedCount: number;
   readonly solvedClue17Count: number;
 }
@@ -101,13 +108,48 @@ export function buildBackupFilename(dateKey: string = getLocalDateKey()): string
   return `17sudoku-backup-${safeDate}.json`;
 }
 
+function sanitizeDiagonalPlayedMap(raw: unknown): DiagonalPlayedMap | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Partial<Record<DiagonalTier, unknown>>;
+  const out: Record<DiagonalTier, number[]> = { easy: [], medium: [], hard: [] };
+  for (const tier of DIAGONAL_TIERS) {
+    if (obj[tier] === undefined) continue;
+    if (!Array.isArray(obj[tier])) return null;
+    out[tier] = Array.from(
+      new Set(
+        (obj[tier] as unknown[]).filter(
+          (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0,
+        ),
+      ),
+    ).sort((a, b) => a - b);
+  }
+  return out;
+}
+
+function mergeDiagonalPlayedMaps(
+  current: DiagonalPlayedMap,
+  incoming: DiagonalPlayedMap,
+): DiagonalPlayedMap {
+  const out: Record<DiagonalTier, number[]> = { easy: [], medium: [], hard: [] };
+  for (const tier of DIAGONAL_TIERS) {
+    out[tier] = Array.from(
+      new Set([...(current[tier] ?? []), ...(incoming[tier] ?? [])]),
+    ).sort((a, b) => a - b);
+  }
+  return out;
+}
+
 export function createProgressBackup(input: {
   readonly settings: GameSettings;
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
   readonly solved?: SolvedProgress;
+  readonly diagonalPlayed?: DiagonalPlayedMap;
   readonly exportedAt?: string;
 }): ProgressBackupV1 {
+  const hasDiagPlayed =
+    input.diagonalPlayed !== undefined &&
+    DIAGONAL_TIERS.some((t) => (input.diagonalPlayed?.[t]?.length ?? 0) > 0);
   return {
     app: BACKUP_APP_ID,
     version: BACKUP_VERSION,
@@ -120,6 +162,7 @@ export function createProgressBackup(input: {
     stats: input.stats,
     played: serializePlayedV2(input.played),
     solved: serializeSolvedV1(input.solved ?? createEmptySolvedProgress()),
+    ...(hasDiagPlayed && input.diagonalPlayed ? { diagonalPlayed: input.diagonalPlayed } : {}),
   };
 }
 
@@ -128,6 +171,7 @@ export function serializeProgressBackup(input: {
   readonly stats: PlayerStats;
   readonly played: PlayedProgress;
   readonly solved?: SolvedProgress;
+  readonly diagonalPlayed?: DiagonalPlayedMap;
   readonly exportedAt?: string;
 }): string {
   return JSON.stringify(createProgressBackup(input), null, 2) + '\n';
@@ -194,6 +238,15 @@ export function parseProgressBackup(
     solved = decodedSolved;
   }
 
+  let diagonalPlayed = createEmptyDiagonalPlayedMap();
+  if (data.diagonalPlayed !== undefined) {
+    const decodedDiagPlayed = sanitizeDiagonalPlayedMap(data.diagonalPlayed);
+    if (!decodedDiagPlayed) {
+      return { ok: false, error: '备份文件包含无效的对角线已做记录（diagonalPlayed）。' };
+    }
+    diagonalPlayed = decodedDiagPlayed;
+  }
+
   const exportedAt =
     typeof data.exportedAt === 'string' && data.exportedAt.length > 0 ? data.exportedAt : '';
 
@@ -205,6 +258,7 @@ export function parseProgressBackup(
       stats,
       played,
       solved,
+      diagonalPlayed,
     },
   };
 }
@@ -223,6 +277,7 @@ export async function applyProgressBackup(
     readonly stats: PlayerStats;
     readonly played: PlayedProgress;
     readonly solved?: SolvedProgress;
+    readonly diagonalPlayed?: DiagonalPlayedMap;
   },
   backup: ParsedProgressBackup,
   todayDateKey: string = getLocalDateKey(),
@@ -233,17 +288,25 @@ export async function applyProgressBackup(
     current.solved ?? createEmptySolvedProgress(),
     backup.solved,
   );
+  const mergedDiagonalPlayed = mergeDiagonalPlayedMaps(
+    current.diagonalPlayed ?? createEmptyDiagonalPlayedMap(),
+    backup.diagonalPlayed,
+  );
 
   await saveSettings(storage, backup.settings);
   const persistedStats = await saveMergedStats(storage, mergedStatsLocal, todayDateKey);
   const persistedPlayed = await savePlayedProgress(storage, mergedPlayedLocal);
   const persistedSolved = await saveSolvedProgress(storage, mergedSolvedLocal);
+  if (DIAGONAL_TIERS.some((t) => mergedDiagonalPlayed[t].length > 0)) {
+    await saveDiagonalPlayedMap(storage, mergedDiagonalPlayed);
+  }
 
   return {
     settings: backup.settings,
     stats: persistedStats,
     played: persistedPlayed,
     solved: persistedSolved,
+    diagonalPlayed: mergedDiagonalPlayed,
     totalPlayedCount: countTotalPlayedPuzzles(persistedPlayed),
     solvedClue17Count: persistedSolved.clue17.length,
   };

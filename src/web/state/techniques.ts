@@ -94,6 +94,7 @@ export const TECHNIQUE_LABELS: Readonly<Record<TechniqueCode, TechniqueLocale>> 
 
 function formatUnitZh(type?: UnitType, index?: number): string {
   if (!type || index === undefined) return '';
+  if (type === 'diag') return index === 0 ? '主对角线' : '副对角线';
   const n = index + 1;
   if (type === 'row') return `第 ${n} 行`;
   if (type === 'col') return `第 ${n} 列`;
@@ -106,8 +107,15 @@ function formatElimsZh(elims: readonly EliminationAction[]): string {
     .join('，');
 }
 
+function stepLabel(step: SolveStep) {
+  if (step.technique === 'HS_LINE' && step.unitType === 'diag') {
+    return { zh: '对角线摒除', en: 'Hidden Single (Diagonal)' };
+  }
+  return TECHNIQUE_LABELS[step.technique];
+}
+
 export function formatStepExplanationZh(step: SolveStep): string {
-  const label = TECHNIQUE_LABELS[step.technique];
+  const label = stepLabel(step);
   const unit = formatUnitZh(step.unitType, step.unitIndex);
   const focus = step.focusCells.map(cellLabel).join('、');
 
@@ -129,7 +137,7 @@ export function formatStepExplanationZh(step: SolveStep): string {
 
 export function formatStepTitle(step: SolveStep): string {
   const meta = TECHNIQUE_INFO[step.technique];
-  const loc = TECHNIQUE_LABELS[step.technique];
+  const loc = stepLabel(step);
   return `L${meta.level} · ${loc.zh} (${loc.en})`;
 }
 

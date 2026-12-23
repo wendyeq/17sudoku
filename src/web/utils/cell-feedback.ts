@@ -1,5 +1,10 @@
 import { GRID_SIZE, POPCOUNT_512 } from '../../core/constants.ts';
-import { getErrorCells, hasAnyNotes, type GameState } from '../state/board-state.ts';
+import {
+  getErrorCells,
+  hasAnyNotes,
+  resolveGameVariant,
+  type GameState,
+} from '../state/board-state.ts';
 import type { DrillState } from '../state/drill-meta.ts';
 import type { HapticPattern } from './haptics.ts';
 import type { TactileSoundCue } from './tactile-audio.ts';
@@ -27,6 +32,7 @@ const EMPTY_FEEDBACK: GameTransitionFeedback = {
 };
 
 function isSameGameSession(prev: GameState, next: GameState): boolean {
+  if (resolveGameVariant(prev) !== resolveGameVariant(next)) return false;
   if (prev.startedAt !== next.startedAt) return false;
   if (prev.source.kind !== next.source.kind) return false;
   if (prev.source.tier !== next.source.tier) return false;

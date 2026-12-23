@@ -9,7 +9,18 @@ import {
   ROW_CELLS,
   ROW_OF,
 } from '../../core/constants.ts';
-import type { GameState } from '../state/board-state.ts';
+import {
+  ANTI_DIAG_CELLS,
+  MAIN_DIAG_CELLS,
+  ON_ANTI_DIAG,
+  ON_MAIN_DIAG,
+} from '../../core/variants.ts';
+import { resolveGameVariant, type GameState } from '../state/board-state.ts';
+
+const DIAG_UNITS: readonly (readonly [string, readonly number[]])[] = [
+  ['diag:0', MAIN_DIAG_CELLS],
+  ['diag:1', ANTI_DIAG_CELLS],
+];
 
 export interface CompletionPulseOptions {
   readonly includeDigitInConflict: boolean;
@@ -41,10 +52,13 @@ function isUnitCompleted(cells: readonly number[], state: GameState): boolean {
 }
 
 function getCompletedDigitCells(digit: number, state: GameState): number[] | null {
+  const isDiag = resolveGameVariant(state) === 'diagonal';
   const cells: number[] = [];
   let rowMask = 0;
   let colMask = 0;
   let boxMask = 0;
+  let mainDiagCount = 0;
+  let antiDiagCount = 0;
 
   for (let i = 0; i < GRID_SIZE; i++) {
     if (state.grid[i] !== digit) continue;
@@ -57,6 +71,10 @@ function getCompletedDigitCells(digit: number, state: GameState): number[] | nul
     if ((rowMask & rBit) !== 0 || (colMask & cBit) !== 0 || (boxMask & bBit) !== 0) {
       return null;
     }
+    if (isDiag) {
+      if (ON_MAIN_DIAG[i] === 1 && ++mainDiagCount > 1) return null;
+      if (ON_ANTI_DIAG[i] === 1 && ++antiDiagCount > 1) return null;
+    }
     rowMask |= rBit;
     colMask |= cBit;
     boxMask |= bBit;
@@ -67,6 +85,7 @@ function getCompletedDigitCells(digit: number, state: GameState): number[] | nul
 }
 
 function isSameGameSession(prev: GameState, next: GameState): boolean {
+  if (resolveGameVariant(prev) !== resolveGameVariant(next)) return false;
   if (prev.startedAt !== next.startedAt) return false;
   if (prev.source.kind !== next.source.kind) return false;
   if (prev.source.tier !== next.source.tier) return false;
@@ -146,6 +165,19 @@ export function detectCompletedPulses(
   ) {
     completedKeys.push(boxKey);
     for (const idx of BOX_CELLS[box]!) pulsedCells.add(idx);
+  }
+
+  if (resolveGameVariant(next) === 'diagonal') {
+    for (const [key, cells] of DIAG_UNITS) {
+      if (
+        !alreadyPulsed.has(key) &&
+        isUnitCompleted(cells, next) &&
+        !isUnitCompleted(cells, prev)
+      ) {
+        completedKeys.push(key);
+        for (const idx of cells) pulsedCells.add(idx);
+      }
+    }
   }
 
   const allowDigitPulse = next.errorMode === 'solution' || options.includeDigitInConflict;

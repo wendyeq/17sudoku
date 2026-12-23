@@ -60,12 +60,28 @@
   border-bottom: 2px solid var(--board-border-strong);
 }
 
+.diagCell {
+  background: var(--cell-diag-bg);
+}
+
 .peer {
   background: var(--cell-peer-bg);
 }
 
+.diagPeer {
+  background: var(--cell-diag-peer-bg);
+}
+
 .bivalue {
   background: var(--bivalue-bg);
+}
+
+:where(.diagCell).bivalue {
+  background: linear-gradient(135deg, var(--bivalue-bg) 0%, var(--cell-diag-bg) 100%);
+}
+
+:where(.diagPeer).bivalue {
+  background: linear-gradient(135deg, var(--bivalue-bg) 0%, var(--cell-diag-peer-bg) 100%);
 }
 
 .bivalueDot {

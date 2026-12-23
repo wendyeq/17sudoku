@@ -1,55 +1,26 @@
 import {
   ALL_CANDIDATES,
-  BOX_CELLS,
   BOX_OF,
-  COL_CELLS,
   COL_OF,
   DIGIT_BIT,
   GRID_SIZE,
   LOWEST_DIGIT_512,
-  PEERS,
   POPCOUNT_512,
-  ROW_CELLS,
   ROW_OF,
-  UNITS,
 } from './constants.ts';
-import type { BitSolveResult } from './types.ts';
+import type { BitSolveResult, SudokuVariant } from './types.ts';
+import { ON_ANTI_DIAG, ON_MAIN_DIAG, getTopology } from './variants.ts';
 
-// Flat typed lookup tables for hot propagation loops (zero nested array indirection)
-const PEERS_FLAT = new Uint8Array(GRID_SIZE * 20);
-for (let i = 0; i < GRID_SIZE; i++) {
-  const peerList = PEERS[i]!;
-  const base = i * 20;
-  for (let k = 0; k < 20; k++) {
-    PEERS_FLAT[base + k] = peerList[k]!;
-  }
-}
-
-// 27 units ordered boxes (0..8), rows (9..17), cols (18..26) for box-first locality
-const UNITS_FLAT = new Uint8Array(27 * 9);
-for (let u = 0; u < 27; u++) {
-  const src = u < 9 ? BOX_CELLS[u]! : u < 18 ? ROW_CELLS[u - 9]! : COL_CELLS[u - 18]!;
-  const off = u * 9;
-  for (let k = 0; k < 9; k++) {
-    UNITS_FLAT[off + k] = src[k]!;
-  }
-}
-
+const MAX_UNITS = 29;
 const CELL_BOX_U = new Uint8Array(GRID_SIZE);
 const CELL_ROW_U = new Uint8Array(GRID_SIZE);
 const CELL_COL_U = new Uint8Array(GRID_SIZE);
-const CELL_UNIT_BITS = new Int32Array(GRID_SIZE);
 for (let i = 0; i < GRID_SIZE; i++) {
-  const bu = BOX_OF[i]!;
-  const ru = 9 + ROW_OF[i]!;
-  const cu = 18 + COL_OF[i]!;
-  CELL_BOX_U[i] = bu;
-  CELL_ROW_U[i] = ru;
-  CELL_COL_U[i] = cu;
-  CELL_UNIT_BITS[i] = (1 << bu) | (1 << ru) | (1 << cu);
+  CELL_BOX_U[i] = BOX_OF[i]!;
+  CELL_ROW_U[i] = 9 + ROW_OF[i]!;
+  CELL_COL_U[i] = 18 + COL_OF[i]!;
 }
 
-const ALL_UNITS_MASK = 0x7ffffff; // 27 bits
 const MAX_SEARCH_DEPTH = GRID_SIZE + 1;
 
 interface SolverWorkspace {
@@ -63,7 +34,7 @@ function createSolverWorkspace(): SolverWorkspace {
   return {
     candStack: new Uint16Array(MAX_SEARCH_DEPTH * GRID_SIZE),
     gridStack: new Uint8Array(MAX_SEARCH_DEPTH * GRID_SIZE),
-    usedStack: new Uint16Array(MAX_SEARCH_DEPTH * 27),
+    usedStack: new Uint16Array(MAX_SEARCH_DEPTH * MAX_UNITS),
     singleQueue: new Uint8Array(128),
   };
 }
@@ -113,15 +84,19 @@ export function countClues(input: string | Uint8Array): number {
   return count;
 }
 
-export function isValidSolution(input: string | Uint8Array): boolean {
+export function isValidSolution(
+  input: string | Uint8Array,
+  variant: SudokuVariant = 'classic',
+): boolean {
   const grid = typeof input === 'string' ? parsePuzzle(input) : input;
   if (!grid || grid.length !== GRID_SIZE) return false;
   for (let i = 0; i < GRID_SIZE; i++) {
     const v = grid[i]!;
     if (v < 1 || v > 9) return false;
   }
-  for (let u = 0; u < UNITS.length; u++) {
-    const cells = UNITS[u]!;
+  const { units } = getTopology(variant);
+  for (let u = 0; u < units.length; u++) {
+    const cells = units[u]!;
     let mask = 0;
     for (let k = 0; k < 9; k++) {
       mask |= DIGIT_BIT[grid[cells[k]!]!]!;
@@ -137,16 +112,26 @@ export function isValidSolution(input: string | Uint8Array): boolean {
  *   and Box->Line Locked Candidates before branching on the minimum-candidate cell.
  * - Reuses a guarded preallocated workspace to avoid per-node heap allocations while
  *   remaining safe under re-entrant calls.
- * - Detects malformed input and initial row/col/box conflicts.
- * - Supports `limit` (default 2) for uniqueness verification.
+ * - Detects malformed input and initial row/col/box(/diagonal) conflicts.
+ * - Supports `limit` (default 2) for uniqueness verification and `variant` (default 'classic').
  */
 export function solveBitmask(
   input: string | Uint8Array,
   limit = 2,
+  variant: SudokuVariant = 'classic',
 ): BitSolveResult {
   if (limit < 1) {
     throw new RangeError(`limit must be >= 1, got ${limit}`);
   }
+
+  const topo = getTopology(variant);
+  const unitCount = topo.unitCount;
+  const unitsFlat = topo.boxFirstUnitsFlat;
+  const peersFlat = topo.peersFlat;
+  const peersOffset = topo.peersOffset;
+  const peersCount = topo.peersCount;
+  const cellUnitBits = topo.cellUnitBits;
+  const isDiag = variant === 'diagonal';
 
   const ws = sharedWorkspaceInUse ? createSolverWorkspace() : SHARED_WORKSPACE;
   const usingShared = ws === SHARED_WORKSPACE;
@@ -207,8 +192,8 @@ export function solveBitmask(
       }
     }
 
-    // 2. Build unit placed-digit masks & detect initial row/col/box conflicts
-    const used0 = usedStack.subarray(0, 27);
+    // 2. Build unit placed-digit masks & detect initial row/col/box(/diagonal) conflicts
+    const used0 = usedStack.subarray(0, unitCount);
     used0.fill(0);
     let emptyCount = 0;
 
@@ -222,7 +207,12 @@ export function solveBitmask(
       const ru = CELL_ROW_U[i]!;
       const cu = CELL_COL_U[i]!;
       const bit = DIGIT_BIT[v]!;
-      if (((used0[bu]! | used0[ru]! | used0[cu]!) & bit) !== 0) {
+      let seenMask = used0[bu]! | used0[ru]! | used0[cu]!;
+      if (isDiag) {
+        if (ON_MAIN_DIAG[i] === 1) seenMask |= used0[27]!;
+        if (ON_ANTI_DIAG[i] === 1) seenMask |= used0[28]!;
+      }
+      if ((seenMask & bit) !== 0) {
         const r = ROW_OF[i]!;
         const c = COL_OF[i]!;
         return {
@@ -236,6 +226,10 @@ export function solveBitmask(
       used0[bu]! |= bit;
       used0[ru]! |= bit;
       used0[cu]! |= bit;
+      if (isDiag) {
+        if (ON_MAIN_DIAG[i] === 1) used0[27]! |= bit;
+        if (ON_ANTI_DIAG[i] === 1) used0[28]! |= bit;
+      }
     }
 
     if (emptyCount === 0) {
@@ -258,9 +252,12 @@ export function solveBitmask(
         cand0[i] = 0;
         continue;
       }
-      const mask =
-        ALL_CANDIDATES &
-        ~(used0[CELL_BOX_U[i]!]! | used0[CELL_ROW_U[i]!]! | used0[CELL_COL_U[i]!]!);
+      let usedMask = used0[CELL_BOX_U[i]!]! | used0[CELL_ROW_U[i]!]! | used0[CELL_COL_U[i]!]!;
+      if (isDiag) {
+        if (ON_MAIN_DIAG[i] === 1) usedMask |= used0[27]!;
+        if (ON_ANTI_DIAG[i] === 1) usedMask |= used0[28]!;
+      }
+      const mask = ALL_CANDIDATES & ~usedMask;
       if (mask === 0) {
         return {
           status: 'none',
@@ -275,7 +272,7 @@ export function solveBitmask(
       }
     }
 
-    let dirtyUnits = ALL_UNITS_MASK;
+    let dirtyUnits = topo.allUnitsMask;
     let solutionCount = 0;
     let firstSolution: Uint8Array | null = null;
 
@@ -289,25 +286,35 @@ export function solveBitmask(
       const bu = CELL_BOX_U[cell]!;
       const ru = CELL_ROW_U[cell]!;
       const cu = CELL_COL_U[cell]!;
-      if (((used[bu]! | used[ru]! | used[cu]!) & bit) !== 0) return false;
+      let seenMask = used[bu]! | used[ru]! | used[cu]!;
+      if (isDiag) {
+        if (ON_MAIN_DIAG[cell] === 1) seenMask |= used[27]!;
+        if (ON_ANTI_DIAG[cell] === 1) seenMask |= used[28]!;
+      }
+      if ((seenMask & bit) !== 0) return false;
       used[bu]! |= bit;
       used[ru]! |= bit;
       used[cu]! |= bit;
+      if (isDiag) {
+        if (ON_MAIN_DIAG[cell] === 1) used[27]! |= bit;
+        if (ON_ANTI_DIAG[cell] === 1) used[28]! |= bit;
+      }
       grid[cell] = LOWEST_DIGIT_512[bit]!;
       cand[cell] = 0;
       emptyCount--;
-      dirtyUnits |= CELL_UNIT_BITS[cell]!;
+      dirtyUnits |= cellUnitBits[cell]!;
 
-      const pBase = cell * 20;
+      const pBase = peersOffset[cell]!;
+      const pLen = peersCount[cell]!;
       const clear = ~bit;
-      for (let k = 0; k < 20; k++) {
-        const p = PEERS_FLAT[pBase + k]!;
+      for (let k = 0; k < pLen; k++) {
+        const p = peersFlat[pBase + k]!;
         const m = cand[p]!;
         if ((m & bit) !== 0) {
           const nm = m & clear;
           if (nm === 0) return false;
           cand[p] = nm;
-          dirtyUnits |= CELL_UNIT_BITS[p]!;
+          dirtyUnits |= cellUnitBits[p]!;
           if ((nm & (nm - 1)) === 0) {
             singleQueue[qTail++] = p;
           }
@@ -318,10 +325,10 @@ export function solveBitmask(
 
     function propagate(depth: number): boolean {
       const base = depth * GRID_SIZE;
-      const uBase = depth * 27;
+      const uBase = depth * unitCount;
       const cand = candStack.subarray(base, base + GRID_SIZE);
       const grid = gridStack.subarray(base, base + GRID_SIZE);
-      const used = usedStack.subarray(uBase, uBase + 27);
+      const used = usedStack.subarray(uBase, uBase + unitCount);
 
       while (true) {
         // A. Drain Naked Singles queue
@@ -344,15 +351,15 @@ export function solveBitmask(
           du ^= uBit;
           const u = 31 - Math.clz32(uBit);
           const uOff = u * 9;
-          const c0 = UNITS_FLAT[uOff]!;
-          const c1 = UNITS_FLAT[uOff + 1]!;
-          const c2 = UNITS_FLAT[uOff + 2]!;
-          const c3 = UNITS_FLAT[uOff + 3]!;
-          const c4 = UNITS_FLAT[uOff + 4]!;
-          const c5 = UNITS_FLAT[uOff + 5]!;
-          const c6 = UNITS_FLAT[uOff + 6]!;
-          const c7 = UNITS_FLAT[uOff + 7]!;
-          const c8 = UNITS_FLAT[uOff + 8]!;
+          const c0 = unitsFlat[uOff]!;
+          const c1 = unitsFlat[uOff + 1]!;
+          const c2 = unitsFlat[uOff + 2]!;
+          const c3 = unitsFlat[uOff + 3]!;
+          const c4 = unitsFlat[uOff + 4]!;
+          const c5 = unitsFlat[uOff + 5]!;
+          const c6 = unitsFlat[uOff + 6]!;
+          const c7 = unitsFlat[uOff + 7]!;
+          const c8 = unitsFlat[uOff + 8]!;
           const m0 = cand[c0]!;
           const m1 = cand[c1]!;
           const m2 = cand[c2]!;
@@ -415,15 +422,15 @@ export function solveBitmask(
         let elimAny = false;
         for (let b = 0; b < 9; b++) {
           const bOff = b * 9;
-          const m0 = cand[UNITS_FLAT[bOff]!]!;
-          const m1 = cand[UNITS_FLAT[bOff + 1]!]!;
-          const m2 = cand[UNITS_FLAT[bOff + 2]!]!;
-          const m3 = cand[UNITS_FLAT[bOff + 3]!]!;
-          const m4 = cand[UNITS_FLAT[bOff + 4]!]!;
-          const m5 = cand[UNITS_FLAT[bOff + 5]!]!;
-          const m6 = cand[UNITS_FLAT[bOff + 6]!]!;
-          const m7 = cand[UNITS_FLAT[bOff + 7]!]!;
-          const m8 = cand[UNITS_FLAT[bOff + 8]!]!;
+          const m0 = cand[unitsFlat[bOff]!]!;
+          const m1 = cand[unitsFlat[bOff + 1]!]!;
+          const m2 = cand[unitsFlat[bOff + 2]!]!;
+          const m3 = cand[unitsFlat[bOff + 3]!]!;
+          const m4 = cand[unitsFlat[bOff + 4]!]!;
+          const m5 = cand[unitsFlat[bOff + 5]!]!;
+          const m6 = cand[unitsFlat[bOff + 6]!]!;
+          const m7 = cand[unitsFlat[bOff + 7]!]!;
+          const m8 = cand[unitsFlat[bOff + 8]!]!;
 
           const r0 = m0 | m1 | m2;
           const r1 = m3 | m4 | m5;
@@ -449,7 +456,7 @@ export function solveBitmask(
                 const nm = m & clear;
                 if (nm === 0) return false;
                 cand[cell] = nm;
-                dirtyUnits |= CELL_UNIT_BITS[cell]!;
+                dirtyUnits |= cellUnitBits[cell]!;
                 if ((nm & (nm - 1)) === 0) singleQueue[qTail++] = cell;
                 elimAny = true;
               }
@@ -477,7 +484,7 @@ export function solveBitmask(
                 const nm = m & clear;
                 if (nm === 0) return false;
                 cand[cell] = nm;
-                dirtyUnits |= CELL_UNIT_BITS[cell]!;
+                dirtyUnits |= cellUnitBits[cell]!;
                 if ((nm & (nm - 1)) === 0) singleQueue[qTail++] = cell;
                 elimAny = true;
               }
@@ -503,7 +510,7 @@ export function solveBitmask(
       }
 
       const base = depth * GRID_SIZE;
-      const uBase = depth * 27;
+      const uBase = depth * unitCount;
       const cand = candStack.subarray(base, base + GRID_SIZE);
 
       // MRV: pick empty cell with minimum remaining candidates (stop immediately on bivalue)
@@ -523,10 +530,10 @@ export function solveBitmask(
 
       const savedEmpty = emptyCount;
       const nextBase = (depth + 1) * GRID_SIZE;
-      const nextUBase = (depth + 1) * 27;
+      const nextUBase = (depth + 1) * unitCount;
       const nextCand = candStack.subarray(nextBase, nextBase + GRID_SIZE);
       const nextGrid = gridStack.subarray(nextBase, nextBase + GRID_SIZE);
-      const nextUsed = usedStack.subarray(nextUBase, nextUBase + 27);
+      const nextUsed = usedStack.subarray(nextUBase, nextUBase + unitCount);
 
       let mask = cand[bestCell]!;
       while (mask !== 0) {
@@ -535,7 +542,7 @@ export function solveBitmask(
 
         nextCand.set(cand);
         nextGrid.set(gridStack.subarray(base, base + GRID_SIZE));
-        nextUsed.set(usedStack.subarray(uBase, uBase + 27));
+        nextUsed.set(usedStack.subarray(uBase, uBase + unitCount));
         emptyCount = savedEmpty;
         qHead = 0;
         qTail = 0;
@@ -582,12 +589,18 @@ export function solveBitmask(
   }
 }
 
-export function hasUniqueSolution(input: string | Uint8Array): boolean {
-  return solveBitmask(input, 2).status === 'unique';
+export function hasUniqueSolution(
+  input: string | Uint8Array,
+  variant: SudokuVariant = 'classic',
+): boolean {
+  return solveBitmask(input, 2, variant).status === 'unique';
 }
 
-export function solveSudoku(input: string | Uint8Array): string | null {
-  const res = solveBitmask(input, 2);
+export function solveSudoku(
+  input: string | Uint8Array,
+  variant: SudokuVariant = 'classic',
+): string | null {
+  const res = solveBitmask(input, 2, variant);
   return res.status === 'unique' ? res.solutionString : null;
 }
 
@@ -595,7 +608,10 @@ export function solveSudoku(input: string | Uint8Array): string | null {
  * Fast first-solution solver (limit = 1).
  * Intended for pre-validated puzzles on the frontend to compute the completed grid immediately.
  */
-export function solveFirstSolution(input: string | Uint8Array): string | null {
-  const res = solveBitmask(input, 1);
+export function solveFirstSolution(
+  input: string | Uint8Array,
+  variant: SudokuVariant = 'classic',
+): string | null {
+  const res = solveBitmask(input, 1, variant);
   return res.solutionString;
 }

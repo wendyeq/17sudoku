@@ -1,5 +1,8 @@
 import { DIFFICULTY_TIERS, GRID_SIZE, TECHNIQUE_INFO } from './constants.ts';
 import type {
+  DiagonalManifest,
+  DiagonalTier,
+  DiagonalTierManifest,
   DifficultyTier,
   PackEntry,
   PackManifest,
@@ -7,6 +10,7 @@ import type {
   SolveFlag,
   TechniqueCode,
 } from './types.ts';
+import { DIAGONAL_TIERS } from './variants.ts';
 
 function isValidPuzzleString(input: string): boolean {
   if (input.length !== GRID_SIZE) return false;
@@ -192,4 +196,108 @@ export function decodeManifest(json: string): PackManifest {
     throw new Error(`Invalid manifest JSON: ${(err as Error).message}`);
   }
   return validateManifest(parsed);
+}
+
+function validateDiagonalTierManifest(tier: DiagonalTier, value: unknown): DiagonalTierManifest {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error(`Invalid diagonal manifest: tiers.${tier} must be an object`);
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.tier !== tier) {
+    throw new Error(`Invalid diagonal manifest: tiers.${tier}.tier mismatch`);
+  }
+  if (typeof obj.file !== 'string' || obj.file.length === 0) {
+    throw new Error(`Invalid diagonal manifest: tiers.${tier}.file must be a non-empty string`);
+  }
+  if (typeof obj.sha256 !== 'string' || !SHA256_RE.test(obj.sha256)) {
+    throw new Error(`Invalid diagonal manifest: tiers.${tier}.sha256 must be a 64-char lowercase hex string`);
+  }
+  for (const key of ['count', 'bytes', 'logicalCount', 'guessCount', 'minScore', 'maxScore'] as const) {
+    const v = obj[key];
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+      throw new Error(`Invalid diagonal manifest: tiers.${tier}.${key} must be a non-negative integer`);
+    }
+  }
+  if ((obj.logicalCount as number) + (obj.guessCount as number) !== (obj.count as number)) {
+    throw new Error(`Invalid diagonal manifest: tiers.${tier} logicalCount + guessCount !== count`);
+  }
+  for (const rangeKey of ['clueRange', 'levelRange'] as const) {
+    const range = obj[rangeKey];
+    if (
+      !Array.isArray(range) ||
+      range.length !== 2 ||
+      typeof range[0] !== 'number' ||
+      typeof range[1] !== 'number' ||
+      !Number.isInteger(range[0]) ||
+      !Number.isInteger(range[1]) ||
+      range[0] > range[1]
+    ) {
+      throw new Error(`Invalid diagonal manifest: tiers.${tier}.${rangeKey} must be [min, max] integers`);
+    }
+  }
+  return obj as unknown as DiagonalTierManifest;
+}
+
+export function validateDiagonalManifest(value: unknown): DiagonalManifest {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Invalid diagonal manifest: expected JSON object');
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.version !== 1) {
+    throw new Error(`Invalid diagonal manifest: unsupported version "${String(obj.version)}"`);
+  }
+  if (obj.format !== 'pack-a-v1') {
+    throw new Error(`Invalid diagonal manifest: unsupported format "${String(obj.format)}"`);
+  }
+  if (obj.variant !== 'diagonal') {
+    throw new Error(`Invalid diagonal manifest: expected variant "diagonal", got "${String(obj.variant)}"`);
+  }
+  if (typeof obj.generatedAt !== 'string' || Number.isNaN(Date.parse(obj.generatedAt))) {
+    throw new Error('Invalid diagonal manifest: generatedAt must be a valid ISO timestamp');
+  }
+  if (typeof obj.seed !== 'number' || !Number.isInteger(obj.seed)) {
+    throw new Error('Invalid diagonal manifest: seed must be an integer');
+  }
+  if (typeof obj.totalPuzzles !== 'number' || !Number.isInteger(obj.totalPuzzles) || obj.totalPuzzles < 0) {
+    throw new Error('Invalid diagonal manifest: totalPuzzles must be a non-negative integer');
+  }
+  if (typeof obj.tiers !== 'object' || obj.tiers === null) {
+    throw new Error('Invalid diagonal manifest: missing tiers');
+  }
+  const rawTiers = obj.tiers as Record<string, unknown>;
+  let sum = 0;
+  const tiers = {} as Record<DiagonalTier, DiagonalTierManifest>;
+  for (const tier of DIAGONAL_TIERS) {
+    tiers[tier] = validateDiagonalTierManifest(tier, rawTiers[tier]);
+    sum += tiers[tier].count;
+  }
+  if (sum !== obj.totalPuzzles) {
+    throw new Error(
+      `Invalid diagonal manifest: totalPuzzles (${obj.totalPuzzles}) !== sum of tier counts (${sum})`,
+    );
+  }
+  return {
+    version: 1,
+    format: 'pack-a-v1',
+    variant: 'diagonal',
+    generatedAt: obj.generatedAt,
+    seed: obj.seed,
+    totalPuzzles: obj.totalPuzzles,
+    tiers,
+  };
+}
+
+export function encodeDiagonalManifest(manifest: DiagonalManifest): string {
+  validateDiagonalManifest(manifest);
+  return JSON.stringify(manifest, null, 2) + '\n';
+}
+
+export function decodeDiagonalManifest(json: string): DiagonalManifest {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch (err) {
+    throw new Error(`Invalid diagonal manifest JSON: ${(err as Error).message}`);
+  }
+  return validateDiagonalManifest(parsed);
 }

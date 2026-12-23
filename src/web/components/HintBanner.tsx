@@ -85,6 +85,7 @@ export function ChainStepper({ chain, stepIndex, onSelectStep }: ChainStepperPro
 
 export interface HintBannerProps {
   readonly activeHint: ActiveHint;
+  readonly isDiagonal?: boolean;
   readonly onApply: () => void;
   readonly onJumpToPlacement: () => void;
   readonly onRevealFallback: () => void;
@@ -95,6 +96,7 @@ export interface HintBannerProps {
 
 export function HintBanner({
   activeHint,
+  isDiagonal = false,
   onApply,
   onJumpToPlacement,
   onRevealFallback,
@@ -183,7 +185,7 @@ export function HintBanner({
           </button>
         </div>
         <p className={styles.zhText}>
-          检测到同行/同列/同宫存在重复数字（标红格：{cells}），请先撤销或修改冲突格。
+          检测到{isDiagonal ? '同行/同列/同宫/对角线' : '同行/同列/同宫'}存在重复数字（标红格：{cells}），请先撤销或修改冲突格。
         </p>
         <p className={styles.enText}>{result.message}</p>
       </section>

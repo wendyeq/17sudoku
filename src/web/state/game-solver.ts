@@ -5,10 +5,11 @@ import {
   getNextPlacementChain,
   humanSolve,
 } from '../../core/human-solver.ts';
-import type { PackEntry } from '../../core/types.ts';
+import type { PackEntry, SudokuVariant } from '../../core/types.ts';
 import {
   createGameStateWithSolution,
   findWrongUserCells,
+  resolveGameVariant,
   type CreateGameOptions,
   type GameState,
   type HintStyle,
@@ -18,17 +19,20 @@ import { parsePuzzle } from './grid-utils.ts';
 
 /**
  * Computes the solved final grid at game start:
- * - L-flagged puzzles use humanSolve({ recordSteps: false }) (< 0.1 ms)
- * - G-flagged puzzles (or fallback) use solveFirstSolution
+ * - L-flagged puzzles use humanSolve({ variant, recordSteps: false }) (< 0.1 ms)
+ * - G-flagged puzzles (or fallback) use solveFirstSolution(puzzle, variant)
  */
-export function computeSolution(entry: PackEntry): Uint8Array {
+export function computeSolution(
+  entry: PackEntry,
+  variant: SudokuVariant = 'classic',
+): Uint8Array {
   if (entry.flag === 'L') {
-    const res = humanSolve(entry.puzzle, { recordSteps: false });
+    const res = humanSolve(entry.puzzle, { variant, recordSteps: false });
     if (res.solved) {
       return new Uint8Array(res.finalGrid);
     }
   }
-  const solStr = solveFirstSolution(entry.puzzle);
+  const solStr = solveFirstSolution(entry.puzzle, variant);
   if (!solStr) {
     throw new Error('Puzzle has no valid solution');
   }
@@ -44,8 +48,12 @@ export function createGameState(
   source: PuzzleSource,
   options: CreateGameOptions = {},
 ): GameState {
-  const solution = computeSolution(entry);
-  return createGameStateWithSolution(entry, source, solution, options);
+  const variant = options.variant ?? 'classic';
+  const solution = computeSolution(entry, variant);
+  return createGameStateWithSolution(entry, source, solution, {
+    ...options,
+    variant,
+  });
 }
 
 /**
@@ -53,7 +61,8 @@ export function createGameState(
  */
 export function requestStepHint(state: GameState, hintStyle: HintStyle = 'classic'): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
-  const result = getNextHumanHint(state.grid, state.hintCandidates ?? undefined);
+  const variant = resolveGameVariant(state);
+  const result = getNextHumanHint(state.grid, state.hintCandidates ?? undefined, variant);
   if (
     result.status === 'conflict' ||
     result.status === 'contradiction' ||
@@ -77,6 +86,7 @@ export function requestStepHint(state: GameState, hintStyle: HintStyle = 'classi
     (result.status === 'stuck' || (result.status === 'step' && result.step.level >= 3))
   ) {
     const chain = findContradictionChain(state.grid, {
+      variant,
       initialCandidates: state.hintCandidates ?? undefined,
       minDepth: 1,
       maxDepth: 5,
@@ -104,7 +114,8 @@ export function requestStepHint(state: GameState, hintStyle: HintStyle = 'classi
  */
 export function requestPlacementHint(state: GameState): GameState {
   if (state.status !== 'playing' || state.isPaused) return state;
-  const result = getNextPlacementChain(state.grid, state.hintCandidates ?? undefined);
+  const variant = resolveGameVariant(state);
+  const result = getNextPlacementChain(state.grid, state.hintCandidates ?? undefined, variant);
   if (
     result.status === 'conflict' ||
     result.status === 'contradiction' ||
