@@ -109,7 +109,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 - `03-puzzles-and-notes.png`: Classic 17-clue puzzle in Light theme with Digit-First locked mode (`7`), smart candidate highlights, one-tap fill/clear candidates toggle, and 4,000-puzzle feature highlights.
 - `04-themes-and-daily.png`: Three-theme showcase: Light active board, Eye-Care Stats modal with interactive Daily Challenge monthly check-in calendar & 17-themed milestones, and Dark theme Contradiction Dojo (`反证道场`).
 - `05-offline-privacy.png`: Dark theme Settings modal showing theme selector, error check mode, Forcing-Chain / L1–L10 hint style, input mode, and NES 8-bit synth audio controls alongside offline & minimal-permission guarantees (`sidePanel` + `storage`).
-- Regenerate all assets from the latest `dist-ext/` build anytime via `npx tsx scripts/generate-store-assets.ts`.
+- Regenerate all assets from the latest `dist-ext/` build anytime via `node scripts/generate-store-assets.ts`.
 
 ---
 
@@ -241,7 +241,7 @@ Try the puzzle engine directly in your browser before installing: https://wendye
 ### 3. API v2 Upload & Known Boundaries
 - Submit via `cws-publish.mjs release <zip>`, then confirm `:fetchStatus` reports `PENDING_REVIEW` (and `PUBLISHED` once approved).
 - **What API v2 does NOT update** (must be surfaced explicitly to the user if touched):
-  - **Store listing text, release notes, and `store-assets/` screenshots**: API v2 only uploads the extension `.zip`. If major UI changed, re-run `npm run build:ext && npx tsx scripts/generate-store-assets.ts` and notify the user to refresh assets/copy in Chrome Developer Dashboard.
+  - **Store listing text, release notes, and `store-assets/` screenshots**: API v2 only uploads the extension `.zip`. If major UI changed, re-run `npm run build:ext && node scripts/generate-store-assets.ts` and notify the user to refresh assets/copy in Chrome Developer Dashboard.
   - **New manifest permissions**: never silently add permissions beyond `["storage", "sidePanel"]` (`host_permissions`, `tabs`, `content_scripts`). Adding permissions requires updating `CHROMEWEBSTORE.md` justifications, `public/privacy.html`, and manual Dashboard Privacy/Permissions review.
   - **Offline & privacy invariants**: keep zero external network requests, zero third-party analytics, and ensure any new `chrome.storage.sync` keys stay documented in `public/privacy.html` and `CHROMEWEBSTORE.md`.
 
